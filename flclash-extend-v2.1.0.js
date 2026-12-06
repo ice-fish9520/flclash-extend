@@ -3,17 +3,19 @@
  * 版本：v2.1.0（2026-11-18）
  *
  * v2.1.0 变更摘要：
- *   - 新增 FL-故障转移（fallback）：第一成员是 FL-节点选择，手动选中的节点
- *     健康时一直使用；节点挂了按顺序切到第一个可用节点，恢复后自动切回；
- *     规则和兜底/WebRTC/语音组改为指向 FL-故障转移，仍然只有一个出口；
+ *   - 默认回到“手动选择节点”的单出口结构：FL-节点选择 直接作为真正出口，
+ *     不自动切换，优先保证 IP 稳定；规则和兜底/WebRTC/语音组指向它；
+ *   - 保留可选的 FL-故障转移（fallback）：把 ENABLE_FAILOVER 改为 true 后，
+ *     第一成员是 FL-节点选择，手动节点健康时一直使用；节点挂了按顺序切到
+ *     第一个可用节点，恢复后自动切回。注意：fallback 对瞬时故障会立即切换，
+ *     回切要等下一个健康检查周期，会造成 IP 跳变；
  *   - 新增 FL-地区-其他：未命中具体地区且未命中欧洲聚合的节点统一归入；
  *     provider 节点通过 exclude-filter 排除已知地区词和信息节点关键词；
  *   - 所有策略组支持 Qure 彩色图标（icon 字段由 FlClash 客户端拉取，脚本不联网）；
  *   - 组健康检查改用 expected-status: *，与 FlClash 延迟测试（任何 HTTP 状态
  *     都算成功）一致，避免返回 200/301 的可用节点被误判为死、导致不回切；
  *   - 移除四个只含单一成员的 AI/流媒体/社交/下载组和 FL-直连 别名组，
- *     业务规则直接指向 FL-故障转移，直连规则直接指向 DIRECT；
- *   - 新增 ENABLE_FAILOVER / ICONS_ENABLED 开关，可回到 v2.0.1 的路由结构。
+ *     业务规则直接指向真正出口，直连规则直接指向 DIRECT。
  *
  * v2.0.1 变更摘要（安全审计修复）：
  *   - TUN 路由排除改为固定私网白名单，删除订阅的 route-address、
@@ -43,15 +45,15 @@
  *
  * 核心约束（只加载本脚本即可）：
  *   - 不保留订阅自带的 proxy-groups / rules，统一重建；
- *   - 真正出口是 FL-故障转移（fallback）；它的第一成员 FL-节点选择 仍是
- *     手动选择器，默认选中第一个真实节点，手动选择的节点健康时一直使用；
+ *   - 默认真正出口是 FL-节点选择（select，手动选择），默认选中第一个真实
+ *     节点，不自动切换；ENABLE_FAILOVER=true 时才用 FL-故障转移 包住它；
  *   - FL-地区-* 是可选地区 url-test 组，只在内联节点确有该地区命中时生成，
  *     放在 FL-节点选择 的可选区、紧接真实节点之后；兜底/WebRTC/语音组不直接引用地区组；
  *     未命中任何地区的节点进入 FL-地区-其他；
  *   - FL-延迟优选 是可选 url-test 组，排在地区组之后；只有用户主动选它时
  *     才自动测速换节点，默认不影响单出口稳定性；
- *   - 兜底、WebRTC、语音组只指向 FL-故障转移（关闭 ENABLE_FAILOVER 时回退到
- *     FL-节点选择），不各自选节点；
+ *   - 兜底、WebRTC、语音组只指向真正出口（默认 FL-节点选择，开启
+ *     ENABLE_FAILOVER 时是 FL-故障转移），不各自选节点；
  *   - 规则全量内联，避免旧规则把不同域名送到不同组，造成多出口 IP。
  *
  * 隐私取舍：
@@ -82,10 +84,11 @@ const DIRECT = 'DIRECT';
 const WEBRTC = PREFIX + 'WebRTC';
 const VOIP = PREFIX + '语音通话';
 
-// v2.1.0：手动优先的自动故障转移。
-// mihomo 的 select 组只记住选择，不会因为节点失效自动切换；用 fallback
-// 包住 FL-节点选择，才能做到“手动节点健康时用它，挂了再换，恢复后切回”。
-const ENABLE_FAILOVER = true;
+// v2.1.0：默认关闭自动故障转移，优先保证 IP 稳定。
+// mihomo 的 select 组只记住选择，不会自动切换；fallback 虽然能自动换节点，
+// 但对瞬时故障会立即切换，且回切要等下一个健康检查周期（默认 300s），
+// 短暂抖动会造成 IP 跳变。需要自动故障转移时再改为 true。
+const ENABLE_FAILOVER = false;
 const FAILOVER = PREFIX + '故障转移';
 const ROUTE_GROUP = ENABLE_FAILOVER ? FAILOVER : SELECT;
 const OTHER_REGION = PREFIX + '地区-其他';

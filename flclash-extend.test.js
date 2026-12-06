@@ -22,7 +22,7 @@ const ICON_BASE = 'https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color
 const code = fs.readFileSync(require('path').join(__dirname, SCRIPT_FILE), 'utf8');
 const noop = function () {};
 
-function run(config) {
+function runSource(source, config) {
   const warnings = [];
   const sandbox = {
     console: {
@@ -34,7 +34,7 @@ function run(config) {
     },
   };
   vm.createContext(sandbox);
-  vm.runInContext(code, sandbox, { filename: SCRIPT_FILE });
+  vm.runInContext(source, sandbox, { filename: SCRIPT_FILE });
   assert.strictEqual(typeof sandbox.main, 'function', 'main must be defined');
   const input = JSON.parse(JSON.stringify(config));
   const before = JSON.parse(JSON.stringify(input));
@@ -45,6 +45,10 @@ function run(config) {
     before: before,
     warnings: warnings,
   };
+}
+
+function run(config) {
+  return runSource(code, config);
 }
 
 function group(out, name) {
@@ -161,7 +165,6 @@ function assertRuleTargetsValid(out) {
 
   assert.deepStrictEqual(names(out), [
     'FL-节点选择',
-    'FL-故障转移',
     'FL-地区-香港',
     'FL-地区-新加坡',
     'FL-地区-其他',
@@ -186,29 +189,11 @@ function assertRuleTargetsValid(out) {
     'FL-延迟优选',
   ]);
   assert.strictEqual(select['default-selected'], undefined, 'inline mode keeps first node default');
-  const failover = group(out, 'FL-故障转移');
-  assert.strictEqual(failover.type, 'fallback', 'manual-priority failover wrapper');
-  assert.deepStrictEqual(failover.proxies, [
-    'FL-节点选择',
-    '🇭🇰 香港 01',
-    '🇸🇬 新加坡 01',
-    '🇨🇳 上海 01',
-    '官网专线',
-    'UDP关闭节点',
-  ]);
-  assert.strictEqual(failover.tolerance, undefined, 'fallback must not use url-test tolerance');
-  assert.strictEqual(failover.url, 'https://www.gstatic.com/generate_204');
-  assert.strictEqual(failover.interval, 300);
-  assert.strictEqual(failover.timeout, 5000);
-  assert.strictEqual(failover['max-failed-times'], 3);
   assert.strictEqual(
-    failover['expected-status'],
-    '*',
-    'health check must accept any HTTP status, same as FlClash delay test',
+    group(out, 'FL-故障转移'),
+    undefined,
+    'failover is opt-in and disabled by default for IP stability',
   );
-  assert.strictEqual(failover.lazy, true);
-  assert.strictEqual(failover['empty-fallback'], 'REJECT');
-  assert.strictEqual(failover.icon, ICON_BASE + 'Available.png');
   const otherRegion = group(out, 'FL-地区-其他');
   assert.strictEqual(otherRegion.type, 'url-test');
   assert.deepStrictEqual(otherRegion.proxies, ['🇨🇳 上海 01', '官网专线', 'UDP关闭节点']);
@@ -240,9 +225,9 @@ function assertRuleTargetsValid(out) {
   assert.strictEqual(out.proxies[5].udp, false, 'explicit udp:false must be preserved');
   assert.strictEqual(out.proxies[0].udp, true, 'missing udp must be filled');
 
-  assert.deepStrictEqual(group(out, 'FL-WebRTC').proxies, ['FL-故障转移', 'REJECT-DROP']);
-  assert.deepStrictEqual(group(out, 'FL-语音通话').proxies, ['DIRECT', 'FL-故障转移']);
-  assert.deepStrictEqual(group(out, 'FL-漏网之鱼').proxies, ['FL-故障转移', 'DIRECT']);
+  assert.deepStrictEqual(group(out, 'FL-WebRTC').proxies, ['FL-节点选择', 'REJECT-DROP']);
+  assert.deepStrictEqual(group(out, 'FL-语音通话').proxies, ['DIRECT', 'FL-节点选择']);
+  assert.deepStrictEqual(group(out, 'FL-漏网之鱼').proxies, ['FL-节点选择', 'DIRECT']);
   assert.strictEqual(group(out, 'FL-AI'), undefined, 'business groups collapsed');
   assert.strictEqual(group(out, 'FL-流媒体'), undefined, 'business groups collapsed');
   assert.strictEqual(group(out, 'FL-社交'), undefined, 'business groups collapsed');
@@ -255,9 +240,7 @@ function assertRuleTargetsValid(out) {
       typeof g.icon === 'string' && g.icon.indexOf(ICON_BASE) === 0,
       'every group must have a Qure icon: ' + g.name,
     );
-    if (g.name === 'FL-故障转移') {
-      assert.strictEqual(g.type, 'fallback', 'manual-priority failover group');
-    } else if (g.name === 'FL-延迟优选' || g.name.indexOf('FL-地区-') === 0) {
+    if (g.name === 'FL-延迟优选' || g.name.indexOf('FL-地区-') === 0) {
       assert.strictEqual(g.type, 'url-test', 'only optional groups may auto-test');
     } else {
       assert.strictEqual(g.type, 'select', 'all routing groups must be select');
@@ -281,41 +264,41 @@ function assertRuleTargetsValid(out) {
   assert(out.rules.includes('DST-PORT,4500,FL-语音通话'));
   assert(out.rules.includes('DOMAIN-SUFFIX,3gppnetwork.org,FL-语音通话'));
   assert(out.rules.includes('DST-PORT,123,DIRECT'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,claude.ai,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,youtube.com,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,github.com,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,gvt1.com,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,play.googleapis.com,FL-故障转移'));
-  assert(out.rules.includes('GEOSITE,google,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,claude.ai,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,youtube.com,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,github.com,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,gvt1.com,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,play.googleapis.com,FL-节点选择'));
+  assert(out.rules.includes('GEOSITE,google,FL-节点选择'));
   assert(out.rules.includes('DOMAIN,time.oplus.com,DIRECT'));
   assert(out.rules.includes('DOMAIN,time.vivo.com.cn,DIRECT'));
   assert(out.rules.includes('DOMAIN,ntp.aliyun.com,DIRECT'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,npmjs.org,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,mega.nz,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,ghcr.io,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,vercel.app,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,supabase.co,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,signal.org,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,zoom.us,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,tiktok.com,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,soundcloud.com,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,hulu.com,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,groq.com,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,civitai.com,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,telegram.org,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,npmjs.org,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,mega.nz,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,ghcr.io,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,vercel.app,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,supabase.co,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,signal.org,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,zoom.us,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,tiktok.com,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,soundcloud.com,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,hulu.com,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,groq.com,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,civitai.com,FL-节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,telegram.org,FL-节点选择'));
   assert(out.rules.includes('DOMAIN-SUFFIX,lan,DIRECT'));
   assert(out.rules.includes('DOMAIN-SUFFIX,cn,DIRECT'));
   assert(out.rules.includes('GEOSITE,private,DIRECT'));
   assert(out.rules.includes('IP-CIDR,10.0.0.0/8,DIRECT,no-resolve'));
   assert(out.rules.includes('IP-CIDR6,fc00::/7,DIRECT,no-resolve'));
-  assert(out.rules.includes('IP-CIDR,1.1.1.1/32,FL-故障转移,no-resolve'));
-  assert(out.rules.includes('IP-CIDR,1.0.0.1/32,FL-故障转移,no-resolve'));
+  assert(out.rules.includes('IP-CIDR,1.1.1.1/32,FL-节点选择,no-resolve'));
+  assert(out.rules.includes('IP-CIDR,1.0.0.1/32,FL-节点选择,no-resolve'));
   assert(out.rules.includes('IP-CIDR,223.5.5.5/32,DIRECT,no-resolve'));
   assert(out.rules.includes('IP-CIDR,1.12.12.12/32,DIRECT,no-resolve'));
   assert(out.rules.includes('IP-CIDR,119.29.29.29/32,DIRECT,no-resolve'));
 
-  const geoForeign = out.rules.indexOf('GEOSITE,geolocation-!cn,FL-故障转移');
-  const geoGoogle = out.rules.indexOf('GEOSITE,google,FL-故障转移');
+  const geoForeign = out.rules.indexOf('GEOSITE,geolocation-!cn,FL-节点选择');
+  const geoGoogle = out.rules.indexOf('GEOSITE,google,FL-节点选择');
   const geoCn = out.rules.indexOf('GEOSITE,cn,DIRECT');
   const geoIpCn = out.rules.indexOf('GEOIP,CN,DIRECT,no-resolve');
   assert(geoForeign !== -1 && geoGoogle !== -1 && geoCn !== -1 && geoIpCn !== -1);
@@ -455,11 +438,7 @@ function assertRuleTargetsValid(out) {
   assert.strictEqual(select['default-selected'], 'FL-延迟优选');
   assert.deepStrictEqual(select.use, ['p1', 'p2']);
   assert.strictEqual(select['empty-fallback'], 'REJECT', 'provider failure must not fall back to direct');
-  const failover = group(r.out, 'FL-故障转移');
-  assert.strictEqual(failover.type, 'fallback');
-  assert.deepStrictEqual(failover.proxies, ['FL-节点选择']);
-  assert.deepStrictEqual(failover.use, ['p1', 'p2']);
-  assert.strictEqual(failover['empty-fallback'], 'REJECT');
+  assert.strictEqual(group(r.out, 'FL-故障转移'), undefined, 'failover disabled by default');
   const auto = group(r.out, 'FL-延迟优选');
   assert.deepStrictEqual(auto.proxies, []);
   assert.deepStrictEqual(auto.use, ['p1', 'p2']);
@@ -594,11 +573,7 @@ function assertRuleTargetsValid(out) {
     'FL-地区-其他',
     'FL-延迟优选',
   ]);
-  assert.deepStrictEqual(group(out, 'FL-故障转移').proxies, [
-    'FL-节点选择',
-    '官网专线',
-    'CN2 GIA 01',
-  ]);
+  assert.strictEqual(group(out, 'FL-故障转移'), undefined, 'failover disabled by default');
   assert.strictEqual(out.proxies.length, 6, 'info nodes must stay in proxies');
   console.log('PASS info-node matching');
 }
@@ -684,7 +659,6 @@ function assertRuleTargetsValid(out) {
   const out = run(config).out;
   const select = group(out, 'FL-节点选择');
   assert.deepStrictEqual(select.proxies, ['正常节点', 'FL-地区-其他', 'FL-延迟优选']);
-  assert.deepStrictEqual(group(out, 'FL-故障转移').proxies, ['FL-节点选择', '正常节点']);
   assert(!select.proxies.includes('FL-节点选择'));
   assert(!select.proxies.includes('FL-故障转移'));
   assert(!select.proxies.includes('FL-WebRTC'));
@@ -712,9 +686,7 @@ function assertRuleTargetsValid(out) {
     'FL-延迟优选',
   ]);
   assert.deepStrictEqual(select.use, ['p1']);
-  const failover = group(out, 'FL-故障转移');
-  assert.deepStrictEqual(failover.proxies, ['FL-节点选择', '🇭🇰 香港 01']);
-  assert.deepStrictEqual(failover.use, ['p1']);
+  assert.strictEqual(group(out, 'FL-故障转移'), undefined, 'failover disabled by default');
   const hkRegion = group(out, 'FL-地区-香港');
   assert.deepStrictEqual(hkRegion.proxies, ['🇭🇰 香港 01']);
   assert.deepStrictEqual(hkRegion.use, ['p1']);
@@ -729,7 +701,7 @@ function assertRuleTargetsValid(out) {
 }
 
 // 12. Region groups: flag/Chinese/code matching, one region per inline node,
-//     short-code false positives avoided, and business groups stay unified.
+//     short-code false positives avoided, and routing rules stay unified.
 {
   const config = {
     proxies: [
@@ -926,7 +898,7 @@ function assertRuleTargetsValid(out) {
   console.log('PASS post-hardening idempotency');
 }
 
-// 18. Failover wrapper, icons, other semantics, and no-empty-other.
+// 18. Default manual routing, icons, other semantics, and no-empty-other.
 {
   const config = {
     proxies: [
@@ -951,21 +923,13 @@ function assertRuleTargetsValid(out) {
     'FL-地区-其他',
     'FL-延迟优选',
   ]);
-  assert.deepStrictEqual(group(out, 'FL-故障转移').proxies, [
-    'FL-节点选择',
-    '🇭🇰 香港 01',
-    '法国 01',
-    'RUS 节点',
-    'Cache 节点',
-    'plus 节点',
-  ]);
+  assert.strictEqual(group(out, 'FL-故障转移'), undefined, 'failover disabled by default');
   assert.deepStrictEqual(group(out, 'FL-地区-欧洲').proxies, ['法国 01']);
   assert.deepStrictEqual(group(out, 'FL-地区-其他').proxies, [
     'RUS 节点',
     'Cache 节点',
     'plus 节点',
   ]);
-  assert.strictEqual(group(out, 'FL-故障转移').icon, ICON_BASE + 'Available.png');
   assert.strictEqual(group(out, 'FL-节点选择').icon, ICON_BASE + 'Proxy.png');
   assert.strictEqual(group(out, 'FL-延迟优选').icon, ICON_BASE + 'Auto.png');
   assert.strictEqual(group(out, 'FL-漏网之鱼').icon, ICON_BASE + 'Final.png');
@@ -991,7 +955,51 @@ function assertRuleTargetsValid(out) {
     'FL-地区-香港',
     'FL-延迟优选',
   ]);
-  console.log('PASS failover wrapper / icons / other group');
+  console.log('PASS manual routing / icons / other group');
+}
+
+// 19. Optional failover mode: flipping ENABLE_FAILOVER adds the wrapper back.
+{
+  const failoverCode = code.replace(
+    'const ENABLE_FAILOVER = false;',
+    'const ENABLE_FAILOVER = true;',
+  );
+  assert.notStrictEqual(failoverCode, code, 'ENABLE_FAILOVER toggle must exist');
+  const out = runSource(failoverCode, {
+    proxies: [
+      { name: '🇭🇰 香港 01', type: 'ss' },
+      { name: '🇯🇵 日本 01', type: 'ss' },
+      { name: 'RUS 节点', type: 'ss' },
+    ],
+    rules: ['MATCH,DIRECT'],
+  }).out;
+  const failover = group(out, 'FL-故障转移');
+  assert.strictEqual(failover.type, 'fallback');
+  assert.deepStrictEqual(failover.proxies, [
+    'FL-节点选择',
+    '🇭🇰 香港 01',
+    '🇯🇵 日本 01',
+    'RUS 节点',
+  ]);
+  assert.strictEqual(failover.url, 'https://www.gstatic.com/generate_204');
+  assert.strictEqual(failover.interval, 300);
+  assert.strictEqual(failover.timeout, 5000);
+  assert.strictEqual(failover['max-failed-times'], 3);
+  assert.strictEqual(
+    failover['expected-status'],
+    '*',
+    'health check must accept any HTTP status, same as FlClash delay test',
+  );
+  assert.strictEqual(failover.lazy, true);
+  assert.strictEqual(failover['empty-fallback'], 'REJECT');
+  assert.strictEqual(failover.tolerance, undefined, 'fallback must not use url-test tolerance');
+  assert.strictEqual(failover.icon, ICON_BASE + 'Available.png');
+  assert.deepStrictEqual(group(out, 'FL-WebRTC').proxies, ['FL-故障转移', 'REJECT-DROP']);
+  assert.deepStrictEqual(group(out, 'FL-语音通话').proxies, ['DIRECT', 'FL-故障转移']);
+  assert.deepStrictEqual(group(out, 'FL-漏网之鱼').proxies, ['FL-故障转移', 'DIRECT']);
+  assert(out.rules.includes('GEOSITE,geolocation-!cn,FL-故障转移'));
+  assertRuleTargetsValid(out);
+  console.log('PASS optional failover mode');
 }
 
 console.log('ALL_RUNTIME_TESTS_PASS');
