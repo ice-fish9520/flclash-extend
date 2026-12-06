@@ -5,10 +5,12 @@
  * v2.1.0 变更摘要：
  *   - 新增 FL-故障转移（fallback）：第一成员是 FL-节点选择，手动选中的节点
  *     健康时一直使用；节点挂了按顺序切到第一个可用节点，恢复后自动切回；
- *     规则和业务组改为指向 FL-故障转移，仍然只有一个出口；
+ *     规则和兜底/WebRTC/语音组改为指向 FL-故障转移，仍然只有一个出口；
  *   - 新增 FL-地区-其他：未命中具体地区且未命中欧洲聚合的节点统一归入；
  *     provider 节点通过 exclude-filter 排除已知地区词和信息节点关键词；
  *   - 所有策略组支持 Qure 彩色图标（icon 字段由 FlClash 客户端拉取，脚本不联网）；
+ *   - 移除四个只含单一成员的 AI/流媒体/社交/下载组和 FL-直连 别名组，
+ *     业务规则直接指向 FL-故障转移，直连规则直接指向 DIRECT；
  *   - 新增 ENABLE_FAILOVER / ICONS_ENABLED 开关，可回到 v2.0.1 的路由结构。
  *
  * v2.0.1 变更摘要（安全审计修复）：
@@ -42,11 +44,11 @@
  *   - 真正出口是 FL-故障转移（fallback）；它的第一成员 FL-节点选择 仍是
  *     手动选择器，默认选中第一个真实节点，手动选择的节点健康时一直使用；
  *   - FL-地区-* 是可选地区 url-test 组，只在内联节点确有该地区命中时生成，
- *     放在 FL-节点选择 的可选区、紧接真实节点之后；业务组不直接引用地区组；
+ *     放在 FL-节点选择 的可选区、紧接真实节点之后；兜底/WebRTC/语音组不直接引用地区组；
  *     未命中任何地区的节点进入 FL-地区-其他；
  *   - FL-延迟优选 是可选 url-test 组，排在地区组之后；只有用户主动选它时
  *     才自动测速换节点，默认不影响单出口稳定性；
- *   - 业务组、兜底组只指向 FL-故障转移（关闭 ENABLE_FAILOVER 时回退到
+ *   - 兜底、WebRTC、语音组只指向 FL-故障转移（关闭 ENABLE_FAILOVER 时回退到
  *     FL-节点选择），不各自选节点；
  *   - 规则全量内联，避免旧规则把不同域名送到不同组，造成多出口 IP。
  *
@@ -74,7 +76,7 @@ const AUTO = PREFIX + '延迟优选';
 // Niklaus88 参考脚本一致；只放宽“慢但可用”的判定，不改变测速 URL 和状态码。
 const PROBE_TIMEOUT = 5000;
 const FINAL = PREFIX + '漏网之鱼';
-const DIRECT_GROUP = PREFIX + '直连';
+const DIRECT = 'DIRECT';
 const WEBRTC = PREFIX + 'WebRTC';
 const VOIP = PREFIX + '语音通话';
 
@@ -101,13 +103,8 @@ const GROUP_ICON_FILES = {
   'FL-延迟优选': 'Auto.png',
   'FL-WebRTC': 'Discord.png',
   'FL-语音通话': 'Cellular.png',
-  'FL-直连': 'Direct.png',
   'FL-漏网之鱼': 'Final.png',
   'FL-地区-其他': 'Area.png',
-  'FL-AI': 'AI.png',
-  'FL-流媒体': 'Streaming.png',
-  'FL-社交': 'Telegram.png',
-  'FL-下载': 'Download.png',
   'FL-地区-香港': 'Hong_Kong.png',
   'FL-地区-台湾': 'Taiwan.png',
   'FL-地区-新加坡': 'Singapore.png',
@@ -662,7 +659,7 @@ const BUSINESS = [
 
 // 地区自动选优。只创建“确有内联节点匹配”的地区组；provider-only 订阅
 // 在脚本阶段拿不到节点名，不生成空组，避免内核拒绝加载。
-// 地区组只放进 FL-节点选择 作为可选项，业务组仍只跟随 FL-节点选择。
+// 地区组只放进 FL-节点选择 作为可选项，兜底/WebRTC/语音组仍只跟随 FL-故障转移。
 const REGION_DEFS = [
   {
     key: 'HK',
@@ -1122,10 +1119,7 @@ function main(config) {
 }
 
 function getGroupNames() {
-  const names = [SELECT, AUTO, WEBRTC, FINAL, DIRECT_GROUP, FAILOVER, OTHER_REGION];
-  for (let i = 0; i < BUSINESS.length; i++) {
-    names.push(PREFIX + BUSINESS[i].name);
-  }
+  const names = [SELECT, AUTO, WEBRTC, FINAL, FAILOVER, OTHER_REGION];
   for (let i = 0; i < REGION_DEFS.length; i++) {
     names.push(regionGroupName(REGION_DEFS[i]));
   }
@@ -1224,25 +1218,16 @@ function buildGroups(nodeNames, providerNames) {
   // 可选低延迟入口：url-test 只在被选中时测速（lazy），不会影响默认出口。
   groups.push(makeAutoGroup(nodeNames, providerNames));
 
-  for (let i = 0; i < BUSINESS.length; i++) {
-    // 只保留“跟随主出口”一个成员，避免业务组各自选节点造成多出口。
-    // 业务组不能直接引用地区组，否则各业务可以选不同地区，重新出现多出口。
-    groups.push(makeSelectGroup(PREFIX + BUSINESS[i].name, [ROUTE_GROUP], null));
-  }
-
   // WebRTC 默认走代理，隐藏真实 IP；需要硬阻断时在组内切到 REJECT-DROP。
   // （默认 REJECT-DROP 会让浏览器通话、在线面试、部分注册验证静默失败。）
   groups.push(makeSelectGroup(WEBRTC, [ROUTE_GROUP, 'REJECT-DROP'], null));
 
   // VoWiFi/IMS：ePDG 走 IPsec（IKE UDP 500 + NAT-T UDP 4500），默认直连，
   // 让语音注册走物理网络；境外卡 ePDG 被干扰时可在组内切到主节点。
-  groups.push(makeSelectGroup(VOIP, [DIRECT_GROUP, ROUTE_GROUP], null));
-
-  // 国内/私网直连组；保持只有一个 DIRECT 成员，避免被误切到代理。
-  groups.push(makeSelectGroup(DIRECT_GROUP, ['DIRECT'], null));
+  groups.push(makeSelectGroup(VOIP, [DIRECT, ROUTE_GROUP], null));
 
   // 未命中兜底：默认跟随主出口，可手动切直连。
-  groups.push(makeSelectGroup(FINAL, [ROUTE_GROUP, DIRECT_GROUP], null));
+  groups.push(makeSelectGroup(FINAL, [ROUTE_GROUP, DIRECT], null));
 
   return groups;
 }
@@ -1413,9 +1398,9 @@ function buildRuleSet() {
   //    国外 DoH 仍然走代理，国内 DoH 仍然直连，避免 DNS 失败或泄漏。
   add('IP-CIDR,1.1.1.1/32,' + ROUTE_GROUP + ',no-resolve');
   add('IP-CIDR,1.0.0.1/32,' + ROUTE_GROUP + ',no-resolve');
-  add('IP-CIDR,223.5.5.5/32,' + DIRECT_GROUP + ',no-resolve');
-  add('IP-CIDR,1.12.12.12/32,' + DIRECT_GROUP + ',no-resolve');
-  add('IP-CIDR,119.29.29.29/32,' + DIRECT_GROUP + ',no-resolve');
+  add('IP-CIDR,223.5.5.5/32,' + DIRECT + ',no-resolve');
+  add('IP-CIDR,1.12.12.12/32,' + DIRECT + ',no-resolve');
+  add('IP-CIDR,119.29.29.29/32,' + DIRECT + ',no-resolve');
 
   // 1. VoWiFi / IMS：ePDG 的 IPsec 由 IKE（UDP 500）与 NAT-T（UDP 4500）承载。
   //    默认直连，让语音注册走物理网络；境外卡 ePDG 被干扰时在组内切代理
@@ -1427,12 +1412,12 @@ function buildRuleSet() {
   // 1. 国产 ROM 的系统时间服务器直连。NTP 是 UDP 123，代理节点大多不
   //    转发；时间漂移会让 TLS 证书校验失败，表现为海外 App 全部连不上。
   for (let i = 0; i < NTP_DIRECT_DOMAINS.length; i++) {
-    add('DOMAIN,' + NTP_DIRECT_DOMAINS[i] + ',' + DIRECT_GROUP);
+    add('DOMAIN,' + NTP_DIRECT_DOMAINS[i] + ',' + DIRECT);
   }
   // 硬编码 IP 对时的设备拿不到域名，只能按端口兜底。代价是任何 App 都能
   // 借 UDP 123 绕过代理泄漏真实 IP，因此做成显式开关；默认保留以保对时。
   if (ALLOW_NTP_PORT_DIRECT) {
-    add('DST-PORT,123,' + DIRECT_GROUP);
+    add('DST-PORT,123,' + DIRECT);
   }
 
   // 2. WebRTC / STUN：默认送进 FL-WebRTC（默认成员为 FL-故障转移）。
@@ -1446,11 +1431,11 @@ function buildRuleSet() {
   add('DOMAIN-SUFFIX,stun.services.mozilla.com,' + WEBRTC);
 
   // 3. 业务域名优先，避免被后面的 CN/兜底规则抢走。
+  // 业务域名直接指向唯一出口，不再为每个分类建一个只含单一成员的 select 组。
   for (let i = 0; i < BUSINESS.length; i++) {
     const def = BUSINESS[i];
-    const target = PREFIX + def.name;
     for (let j = 0; j < def.domains.length; j++) {
-      add('DOMAIN-SUFFIX,' + def.domains[j] + ',' + target);
+      add('DOMAIN-SUFFIX,' + def.domains[j] + ',' + ROUTE_GROUP);
     }
   }
 
@@ -1468,24 +1453,24 @@ function buildRuleSet() {
   // 4. 本地/私网域名与 IP 直连。
   const privateSuffixes = getPrivateDomainSuffixes();
   for (let i = 0; i < privateSuffixes.length; i++) {
-    add('DOMAIN-SUFFIX,' + privateSuffixes[i] + ',' + DIRECT_GROUP);
+    add('DOMAIN-SUFFIX,' + privateSuffixes[i] + ',' + DIRECT);
   }
   for (let i = 0; i < PRIVATE_CIDRS.length; i++) {
     add(privateCidrRule(PRIVATE_CIDRS[i]));
   }
-  add('GEOSITE,private,' + DIRECT_GROUP);
+  add('GEOSITE,private,' + DIRECT);
 
   // 5. 国内后缀快速直连：DOMAIN-SUFFIX 比 GEOSITE/GEOIP 更便宜，
   //    也能在 Geo 数据缺失时兜住 .cn 域名，减少无谓代理和 DNS 等待。
-  add('DOMAIN-SUFFIX,cn,' + DIRECT_GROUP);
-  add('DOMAIN-SUFFIX,xn--fiqs8s,' + DIRECT_GROUP);
-  add('DOMAIN-SUFFIX,xn--fiqz9s,' + DIRECT_GROUP);
+  add('DOMAIN-SUFFIX,cn,' + DIRECT);
+  add('DOMAIN-SUFFIX,xn--fiqs8s,' + DIRECT);
+  add('DOMAIN-SUFFIX,xn--fiqz9s,' + DIRECT);
 
   // 6. 境外域名先走代理，再放 CN 直连。顺序与参考项目一致：
   //    先 geolocation-!cn，避免“境外域名解析到 CN CDN”被 GEOIP,CN 误判直连。
   add('GEOSITE,geolocation-!cn,' + ROUTE_GROUP);
-  add('GEOSITE,cn,' + DIRECT_GROUP);
-  add('GEOIP,CN,' + DIRECT_GROUP + ',no-resolve');
+  add('GEOSITE,cn,' + DIRECT);
+  add('GEOIP,CN,' + DIRECT + ',no-resolve');
 
   // 7. 唯一兜底。默认跟随主选择，避免出现第二个出口。
   add('MATCH,' + FINAL);
@@ -1505,7 +1490,7 @@ function getPrivateDomainSuffixes() {
 
 function privateCidrRule(cidr) {
   const type = cidr.indexOf(':') === -1 ? 'IP-CIDR' : 'IP-CIDR6';
-  return type + ',' + cidr + ',' + DIRECT_GROUP + ',no-resolve';
+  return type + ',' + cidr + ',' + DIRECT + ',no-resolve';
 }
 
 function cleanupUnused(out) {

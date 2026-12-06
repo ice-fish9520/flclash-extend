@@ -166,13 +166,8 @@ function assertRuleTargetsValid(out) {
     'FL-地区-新加坡',
     'FL-地区-其他',
     'FL-延迟优选',
-    'FL-AI',
-    'FL-流媒体',
-    'FL-社交',
-    'FL-下载',
     'FL-WebRTC',
     'FL-语音通话',
-    'FL-直连',
     'FL-漏网之鱼',
   ]);
   assert(!names(out).includes('旧节点选择'), 'old select group must be removed');
@@ -241,14 +236,14 @@ function assertRuleTargetsValid(out) {
   assert.strictEqual(out.proxies[5].udp, false, 'explicit udp:false must be preserved');
   assert.strictEqual(out.proxies[0].udp, true, 'missing udp must be filled');
 
-  assert.deepStrictEqual(group(out, 'FL-AI').proxies, ['FL-故障转移']);
-  assert.deepStrictEqual(group(out, 'FL-流媒体').proxies, ['FL-故障转移']);
-  assert.deepStrictEqual(group(out, 'FL-社交').proxies, ['FL-故障转移']);
-  assert.deepStrictEqual(group(out, 'FL-下载').proxies, ['FL-故障转移']);
   assert.deepStrictEqual(group(out, 'FL-WebRTC').proxies, ['FL-故障转移', 'REJECT-DROP']);
-  assert.deepStrictEqual(group(out, 'FL-语音通话').proxies, ['FL-直连', 'FL-故障转移']);
-  assert.deepStrictEqual(group(out, 'FL-漏网之鱼').proxies, ['FL-故障转移', 'FL-直连']);
-  assert.deepStrictEqual(group(out, 'FL-直连').proxies, ['DIRECT']);
+  assert.deepStrictEqual(group(out, 'FL-语音通话').proxies, ['DIRECT', 'FL-故障转移']);
+  assert.deepStrictEqual(group(out, 'FL-漏网之鱼').proxies, ['FL-故障转移', 'DIRECT']);
+  assert.strictEqual(group(out, 'FL-AI'), undefined, 'business groups collapsed');
+  assert.strictEqual(group(out, 'FL-流媒体'), undefined, 'business groups collapsed');
+  assert.strictEqual(group(out, 'FL-社交'), undefined, 'business groups collapsed');
+  assert.strictEqual(group(out, 'FL-下载'), undefined, 'business groups collapsed');
+  assert.strictEqual(group(out, 'FL-直连'), undefined, 'direct alias group removed');
 
   for (let i = 0; i < out['proxy-groups'].length; i++) {
     const g = out['proxy-groups'][i];
@@ -281,44 +276,44 @@ function assertRuleTargetsValid(out) {
   assert(out.rules.includes('DST-PORT,500,FL-语音通话'));
   assert(out.rules.includes('DST-PORT,4500,FL-语音通话'));
   assert(out.rules.includes('DOMAIN-SUFFIX,3gppnetwork.org,FL-语音通话'));
-  assert(out.rules.includes('DST-PORT,123,FL-直连'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,claude.ai,FL-AI'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,youtube.com,FL-流媒体'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,github.com,FL-下载'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,gvt1.com,FL-下载'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,play.googleapis.com,FL-下载'));
+  assert(out.rules.includes('DST-PORT,123,DIRECT'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,claude.ai,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,youtube.com,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,github.com,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,gvt1.com,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,play.googleapis.com,FL-故障转移'));
   assert(out.rules.includes('GEOSITE,google,FL-故障转移'));
-  assert(out.rules.includes('DOMAIN,time.oplus.com,FL-直连'));
-  assert(out.rules.includes('DOMAIN,time.vivo.com.cn,FL-直连'));
-  assert(out.rules.includes('DOMAIN,ntp.aliyun.com,FL-直连'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,npmjs.org,FL-下载'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,mega.nz,FL-下载'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,ghcr.io,FL-下载'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,vercel.app,FL-下载'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,supabase.co,FL-下载'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,signal.org,FL-社交'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,zoom.us,FL-社交'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,tiktok.com,FL-社交'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,soundcloud.com,FL-流媒体'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,hulu.com,FL-流媒体'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,groq.com,FL-AI'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,civitai.com,FL-AI'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,telegram.org,FL-社交'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,lan,FL-直连'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,cn,FL-直连'));
-  assert(out.rules.includes('GEOSITE,private,FL-直连'));
-  assert(out.rules.includes('IP-CIDR,10.0.0.0/8,FL-直连,no-resolve'));
-  assert(out.rules.includes('IP-CIDR6,fc00::/7,FL-直连,no-resolve'));
+  assert(out.rules.includes('DOMAIN,time.oplus.com,DIRECT'));
+  assert(out.rules.includes('DOMAIN,time.vivo.com.cn,DIRECT'));
+  assert(out.rules.includes('DOMAIN,ntp.aliyun.com,DIRECT'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,npmjs.org,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,mega.nz,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,ghcr.io,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,vercel.app,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,supabase.co,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,signal.org,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,zoom.us,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,tiktok.com,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,soundcloud.com,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,hulu.com,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,groq.com,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,civitai.com,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,telegram.org,FL-故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,lan,DIRECT'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,cn,DIRECT'));
+  assert(out.rules.includes('GEOSITE,private,DIRECT'));
+  assert(out.rules.includes('IP-CIDR,10.0.0.0/8,DIRECT,no-resolve'));
+  assert(out.rules.includes('IP-CIDR6,fc00::/7,DIRECT,no-resolve'));
   assert(out.rules.includes('IP-CIDR,1.1.1.1/32,FL-故障转移,no-resolve'));
   assert(out.rules.includes('IP-CIDR,1.0.0.1/32,FL-故障转移,no-resolve'));
-  assert(out.rules.includes('IP-CIDR,223.5.5.5/32,FL-直连,no-resolve'));
-  assert(out.rules.includes('IP-CIDR,1.12.12.12/32,FL-直连,no-resolve'));
-  assert(out.rules.includes('IP-CIDR,119.29.29.29/32,FL-直连,no-resolve'));
+  assert(out.rules.includes('IP-CIDR,223.5.5.5/32,DIRECT,no-resolve'));
+  assert(out.rules.includes('IP-CIDR,1.12.12.12/32,DIRECT,no-resolve'));
+  assert(out.rules.includes('IP-CIDR,119.29.29.29/32,DIRECT,no-resolve'));
 
   const geoForeign = out.rules.indexOf('GEOSITE,geolocation-!cn,FL-故障转移');
   const geoGoogle = out.rules.indexOf('GEOSITE,google,FL-故障转移');
-  const geoCn = out.rules.indexOf('GEOSITE,cn,FL-直连');
-  const geoIpCn = out.rules.indexOf('GEOIP,CN,FL-直连,no-resolve');
+  const geoCn = out.rules.indexOf('GEOSITE,cn,DIRECT');
+  const geoIpCn = out.rules.indexOf('GEOIP,CN,DIRECT,no-resolve');
   assert(geoForeign !== -1 && geoGoogle !== -1 && geoCn !== -1 && geoIpCn !== -1);
   assert(geoGoogle < geoCn, 'Google must be proxied before CN direct');
   assert(geoForeign < geoCn, 'foreign geosite must be checked before CN direct');
@@ -675,7 +670,7 @@ function assertRuleTargetsValid(out) {
       { name: 'FL-节点选择', type: 'ss' },
       { name: 'FL-故障转移', type: 'ss' },
       { name: 'FL-地区-其他', type: 'ss' },
-      { name: 'FL-AI', type: 'ss' },
+      { name: 'FL-WebRTC', type: 'ss' },
       { name: 'FL-地区-香港', type: 'ss' },
       { name: 'DIRECT', type: 'ss' },
       { name: '正常节点', type: 'ss' },
@@ -688,7 +683,7 @@ function assertRuleTargetsValid(out) {
   assert.deepStrictEqual(group(out, 'FL-故障转移').proxies, ['FL-节点选择', '正常节点']);
   assert(!select.proxies.includes('FL-节点选择'));
   assert(!select.proxies.includes('FL-故障转移'));
-  assert(!select.proxies.includes('FL-AI'));
+  assert(!select.proxies.includes('FL-WebRTC'));
   assert(!select.proxies.includes('FL-地区-香港'));
   assert(!select.proxies.includes('DIRECT'));
   assertRuleTargetsValid(out);
@@ -791,7 +786,7 @@ function assertRuleTargetsValid(out) {
       assert(select.proxies.indexOf(g.name) !== -1, 'region group must be selectable');
     }
   }
-  assert.deepStrictEqual(group(out, 'FL-AI').proxies, ['FL-故障转移']);
+  assert.strictEqual(group(out, 'FL-AI'), undefined, 'business groups collapsed');
   assertRuleTargetsValid(out);
   console.log('PASS region auto groups');
 }
@@ -969,7 +964,7 @@ function assertRuleTargetsValid(out) {
   assert.strictEqual(group(out, 'FL-故障转移').icon, ICON_BASE + 'Available.png');
   assert.strictEqual(group(out, 'FL-节点选择').icon, ICON_BASE + 'Proxy.png');
   assert.strictEqual(group(out, 'FL-延迟优选').icon, ICON_BASE + 'Auto.png');
-  assert.strictEqual(group(out, 'FL-AI').icon, ICON_BASE + 'AI.png');
+  assert.strictEqual(group(out, 'FL-漏网之鱼').icon, ICON_BASE + 'Final.png');
   assert.strictEqual(group(out, 'FL-地区-香港').icon, ICON_BASE + 'Hong_Kong.png');
 
   for (let i = 0; i < out['proxy-groups'].length; i++) {
