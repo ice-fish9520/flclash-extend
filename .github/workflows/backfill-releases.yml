@@ -54,3 +54,6 @@ jobs:
                 $LATEST_ARG
             fi
           done
+
+          # 新建旧 release 可能改变 GitHub 的默认“latest”，最后再显式固定最新版。
+          gh release edit "$LATEST_TAG" --latest
