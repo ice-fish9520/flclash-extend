@@ -1,13 +1,13 @@
 # FlClash 扩展脚本使用文档
 
-> 对象：`flclash-extend-v2.1.0.js`（2078 行，70,138 字节）
-> SHA-256：`e9417cc765c0bea6bc8110c5457cd1d0383af9791224f832eb41cbcd5307906f`
+> 对象：`flclash-extend-v2.2.0.js`（2083 行，68,256 字节）
+> SHA-256：`9677a6ada7cec50dbbd4a565d5947f6b1d1e7f2836ce90cc35d45493b4bd9514`
 > 适用：FlClash 0.9.x + mihomo 内核；Android / Windows / macOS / Linux
 > 验证基线：国行 OPPO Reno / ColorOS，单脚本
 
 ## 1. 这一版做了什么
 
-一句话：**不再保留订阅自带的策略组和规则，全部重建；默认由 `FL-节点选择`（`select`，手动选择）直接作为唯一出口，不自动切换，优先保证 IP 稳定；需要自动故障转移时把 `ENABLE_FAILOVER` 改为 `true`，才会生成 `FL-故障转移`（`fallback`）。另提供可选的 `FL-延迟优选`、按地区生成的 `FL-地区-*`（含 `FL-地区-其他`）和每个组的 Qure 图标。**
+一句话：**不再保留订阅自带的策略组和规则，全部重建；默认由 `节点选择`（`select`，手动选择）直接作为唯一出口，不自动切换，优先保证 IP 稳定；需要自动故障转移时把 `ENABLE_FAILOVER` 改为 `true`，才会生成 `故障转移`（`fallback`）。另提供可选的 `延迟优选`、按地区生成的 `地区-*`（含 `地区-其他`）和每个组的 Qure 图标。**
 
 综合参考三个脚本后，本版的做法是：
 
@@ -17,19 +17,19 @@
 
 | 能力 | 本版行为 |
 |---|---|
-| 策略组 | 删除订阅旧组，只保留 `FL-*` 组；默认 `FL-节点选择`（`select`）就是真正出口 |
+| 策略组 | 删除订阅旧组，只保留自建组；默认 `节点选择`（`select`）就是真正出口；组名不再带 `FL-` 前缀 |
 | 手动优先 | 第一项是第一个真实节点；手动选中的节点一直使用，不自动切换，IP 稳定 |
-| 自动故障转移（可选） | 默认关闭。`ENABLE_FAILOVER=true` 时才生成 `FL-故障转移`（`fallback`）；对瞬时故障会立即切换，回切要等下一个 300s 健康检查，可能造成 IP 跳变 |
-| 统一出口 | AI/流媒体/社交/下载、WebRTC、语音、兜底全部指向真正出口（默认 `FL-节点选择`；开启故障转移时是 `FL-故障转移`） |
-| 低延迟 | `FL-延迟优选` 是 `lazy` 的 `url-test`，排在地区组之后；只有主动选它才自动测速换节点 |
-| 地区选优 | 根据内联节点名称识别香港/台湾/新加坡/日本/韩国/美国/英国/德国/加拿大/澳大利亚/欧洲，生成可选的 `FL-地区-*`；未命中具体地区且不属于欧洲的节点进入 `FL-地区-其他` |
+| 自动故障转移（可选） | 默认关闭。`ENABLE_FAILOVER=true` 时才生成 `故障转移`（`fallback`）；对瞬时故障会立即切换，回切要等下一个 300s 健康检查，可能造成 IP 跳变 |
+| 统一出口 | AI/流媒体/社交/下载、WebRTC、语音、兜底全部指向真正出口（默认 `节点选择`；开启故障转移时是 `故障转移`） |
+| 低延迟 | `延迟优选` 是 `lazy` 的 `url-test`，排在地区组之后；只有主动选它才自动测速换节点 |
+| 地区选优 | 根据内联节点名称识别香港/台湾/新加坡/日本/韩国/美国/英国/德国/加拿大/澳大利亚/欧洲，生成可选的 `地区-*`；未命中具体地区且不属于欧洲的节点进入 `地区-其他` |
 | 图标 | 每个组写入 Qure 彩色 PNG `icon`；由 FlClash 客户端拉取，脚本不联网；CDN 不可达时只是不显示 |
 | 规则 | 删除订阅旧规则，规则全部内联重建；不再依赖 `rule-providers` |
-| 国外域名 | `GEOSITE,geolocation-!cn → FL-节点选择` |
+| 国外域名 | `GEOSITE,geolocation-!cn → 节点选择` |
 | 国内域名/IP | `.cn` 后缀、`GEOSITE,cn` / `GEOIP,CN → DIRECT` |
-| 兜底 | `MATCH,FL-漏网之鱼`，默认跟随 `FL-节点选择` |
+| 兜底 | `MATCH,漏网之鱼`，默认跟随 `节点选择` |
 | 失败关闭 | 所有 `select` / `url-test` / `fallback` 组写入 `empty-fallback: REJECT`，provider 拉取失败或组为空时拒绝，而不是回退直连 |
-| WebRTC | STUN/TURN 端口 → `FL-WebRTC`；默认跟随 `FL-节点选择`，可手动切 `REJECT-DROP` |
+| WebRTC | STUN/TURN 端口 → `WebRTC`；默认跟随 `节点选择`，可手动切 `REJECT-DROP` |
 | DNS | 国外只走 Cloudflare DoH；CN 走国内 DoH；private/局域网走 `system`；清空 `fallback`；删除 `dns.listen` |
 | 系统时间 | 国产 ROM 已知 NTP 域名 → `DIRECT`，避免 UDP 123 被代理节点丢弃导致 TLS 时间校验失败 |
 | 海外软件 | AI/流媒体/社交/下载四类域名补全常用海外服务、开发工具、云存储、APK 镜像、系统镜像 |
@@ -46,11 +46,11 @@
 - **不引入外部规则集**：避免第三方规则供应链、下载失败和额外隐私面；CN 直连依赖 `.cn` 后缀 + `GEOSITE,cn` + `GEOIP,CN` + 私有网段/后缀。
 - **只补缺失的 `udp`**：不覆盖订阅显式 `udp:false`，避免把不支持 UDP 的节点强行打开。
 - **保留 DNS 清理**：删除订阅 `hosts`、`dns.listen`、`dns.hosts`；`nameserver-policy` 只保留本地键和 `geosite:cn` / `geosite:private` / `geolocation-!cn`，其余键丢弃。
-- **低延迟不做成默认自动切换**：`FL-延迟优选` 和 `FL-地区-*` 默认都不选，避免复现“测速中途换 IP”；需要时手动选。
-- **默认不做自动故障转移**：`select` 组不会因为节点失效自动切换，所以短暂抖动、订阅重置、健康检查误判都不会改变出口 IP。节点真的挂了需要手动在 `FL-节点选择` 里换节点；这是“IP 稳定优先”的取舍。
-- **故障转移是可选项，不是默认**：`ENABLE_FAILOVER=true` 后才有 `FL-故障转移`（`fallback`）。它按声明顺序取第一个可用节点，不比较延迟；对瞬时故障会立即切换，回切要等下一个健康检查周期，切换和恢复都会改变出口 IP。固定 IP 业务不要开启。
-- **地区组只作为手动选项**：地区组只放进 `FL-节点选择`；所有域名规则直接指向 `FL-节点选择`，不再为 AI/流媒体/社交/下载分别建组。否则各业务可以选不同地区，重新出现多出口。地区组只为有内联节点命中的地区生成；provider-only 订阅在脚本阶段拿不到节点名，不强行生成具体地区组。
-- **欧洲是聚合组**：`FL-地区-欧洲` 覆盖英国、德国、法国、荷兰等欧洲节点，会与 `FL-地区-英国` / `FL-地区-德国` 重叠。具体国家组仍按“一个节点只归一个地区”分类，欧洲组只做额外聚合，不参与该分类；只命中欧洲的节点不会重复进入 `FL-地区-其他`。
+- **低延迟不做成默认自动切换**：`延迟优选` 和 `地区-*` 默认都不选，避免复现“测速中途换 IP”；需要时手动选。
+- **默认不做自动故障转移**：`select` 组不会因为节点失效自动切换，所以短暂抖动、订阅重置、健康检查误判都不会改变出口 IP。节点真的挂了需要手动在 `节点选择` 里换节点；这是“IP 稳定优先”的取舍。
+- **故障转移是可选项，不是默认**：`ENABLE_FAILOVER=true` 后才有 `故障转移`（`fallback`）。它按声明顺序取第一个可用节点，不比较延迟；对瞬时故障会立即切换，回切要等下一个健康检查周期，切换和恢复都会改变出口 IP。固定 IP 业务不要开启。
+- **地区组只作为手动选项**：地区组只放进 `节点选择`；所有域名规则直接指向 `节点选择`，不再为 AI/流媒体/社交/下载分别建组。否则各业务可以选不同地区，重新出现多出口。地区组只为有内联节点命中的地区生成；provider-only 订阅在脚本阶段拿不到节点名，不强行生成具体地区组。
+- **欧洲是聚合组**：`地区-欧洲` 覆盖英国、德国、法国、荷兰等欧洲节点，会与 `地区-英国` / `地区-德国` 重叠。具体国家组仍按“一个节点只归一个地区”分类，欧洲组只做额外聚合，不参与该分类；只命中欧洲的节点不会重复进入 `地区-其他`。
 - **图标是客户端行为**：脚本只写 `icon` URL，FlClash 负责下载 Qure 图片；CDN 被墙、离线或图片 404 时只是不显示图标，不影响配置加载、规则和 DNS。生产环境可把 `ICON_BASE` 换成 `testingcf.jsdelivr.net` / `fastly.jsdelivr.net` / `gcore.jsdelivr.net`，或固定到某个 commit。
 
 ## 2. 安装
@@ -64,7 +64,7 @@
 ### 2.2 导入
 
 1. 打开 FlClash → 配置 → 扩展脚本。
-2. 粘贴 `flclash-extend-v2.1.0.js` 全文。
+2. 粘贴 `flclash-extend-v2.2.0.js` 全文。
 3. 保存并刷新订阅，让脚本重新执行。
 4. 完全断开 VPN 再重连，确保新规则加载。
 
@@ -99,84 +99,84 @@
 ## 4. 生成的组
 
 ```
-FL-节点选择（select，手动选择 + 真正出口；所有可用节点 + proxy-provider + 地区组 + FL-延迟优选）
-├── FL-地区-*（url-test，可选；仅当有内联节点命中时生成，最多 12 个）
+节点选择（select，手动选择 + 真正出口；所有可用节点 + proxy-provider + 地区组 + 延迟优选）
+├── 地区-*（url-test，可选；仅当有内联节点命中时生成，最多 12 个）
 │   ├── 香港 / 台湾 / 新加坡 / 日本 / 韩国 / 美国 / 英国 / 德国 / 加拿大 / 澳大利亚
 │   ├── 欧洲（聚合组，覆盖全部欧洲节点，可与英国/德国组重叠）
 │   └── 其他（未命中具体地区且不属于欧洲的节点）
-├── FL-延迟优选（url-test，可选；lazy，只有选中才测速；排在地区组之后）
-├── FL-WebRTC（select，FL-节点选择 / REJECT-DROP）
-├── FL-语音通话（select，DIRECT / FL-节点选择）
-└── FL-漏网之鱼（select，FL-节点选择 / DIRECT）
+├── 延迟优选（url-test，可选；lazy，只有选中才测速；排在地区组之后）
+├── WebRTC（select，节点选择 / REJECT-DROP）
+├── 语音通话（select，DIRECT / 节点选择）
+└── 漏网之鱼（select，节点选择 / DIRECT）
 ```
 
-组列表顺序固定为：`FL-节点选择` → 地区组（具体 → 欧洲 → 其他）→ `FL-延迟优选` → `FL-WebRTC` → `FL-语音通话` → `FL-漏网之鱼`。`FL-节点选择` 的成员顺序是：真实节点 → 地区组 → `FL-延迟优选`；第一项始终是第一个真实节点，它是手动选择的默认值，不会周期性自动换节点。
+组列表顺序固定为：`节点选择` → 地区组（具体 → 欧洲 → 其他）→ `延迟优选` → `WebRTC` → `语音通话` → `漏网之鱼`。`节点选择` 的成员顺序是：真实节点 → 地区组 → `延迟优选`；第一项始终是第一个真实节点，它是手动选择的默认值，不会周期性自动换节点。
 
-开启 `ENABLE_FAILOVER=true` 后，会在 `FL-节点选择` 之后插入 `FL-故障转移`（`fallback`），成员顺序是 `FL-节点选择` → 真实节点 → provider；规则和兜底/WebRTC/语音组改为指向 `FL-故障转移`。默认关闭。
+开启 `ENABLE_FAILOVER=true` 后，会在 `节点选择` 之后插入 `故障转移`（`fallback`），成员顺序是 `节点选择` → 真实节点 → provider；规则和兜底/WebRTC/语音组改为指向 `故障转移`。默认关闭。
 
-AI/流媒体/社交/下载的域名规则直接指向 `FL-节点选择`，不再生成四个只含单一成员的 `select` 组；`DIRECT` 直接作为规则与 `FL-语音通话`/`FL-漏网之鱼` 的成员，不再生成额外的直连别名组。
+AI/流媒体/社交/下载的域名规则直接指向 `节点选择`，不再生成四个只含单一成员的 `select` 组；`DIRECT` 直接作为规则与 `语音通话`/`漏网之鱼` 的成员，不再生成额外的直连别名组。
 
 所有 `select` / `url-test` / `fallback` 组都带 `empty-fallback: REJECT`。mihomo 在组没有可用成员时默认回退 `COMPATIBLE`（等同直连），provider 拉取失败时会导致真实 IP 裸奔；本版改为失败关闭：宁可短暂断网，也不回退直连。refresh provider 的瞬间如果组为空，可能出现几秒拒绝，这是预期行为。
 
-具体地区组按名称中最早出现的地区标记归属，同一节点只进入一个具体地区组；`FL-地区-欧洲` 是聚合组，不参与“一节点一地区”分类，只额外收集欧洲节点。识别词如下：
+具体地区组按名称中最早出现的地区标记归属，同一节点只进入一个具体地区组；`地区-欧洲` 是聚合组，不参与“一节点一地区”分类，只额外收集欧洲节点。识别词如下：
 
 | 组名 | 识别示例 |
 |---|---|
-| `FL-地区-香港` | `香港`、`Hong Kong`、`HK`、`🇭🇰` |
-| `FL-地区-台湾` | `台湾`、`台北`、`Taiwan`、`TW`、`🇹🇼` |
-| `FL-地区-新加坡` | `新加坡`、`狮城`、`Singapore`、`SG`、`🇸🇬` |
-| `FL-地区-日本` | `日本`、`东京`、`大阪`、`Japan`、`JP`、`🇯🇵` |
-| `FL-地区-韩国` | `韩国`、`首尔`、`Korea`、`KR`、`🇰🇷` |
-| `FL-地区-美国` | `美国`、`洛杉矶`、`圣何塞`、`US`、`USA`、`🇺🇸` |
-| `FL-地区-英国` | `英国`、`伦敦`、`UK`、`GB`、`🇬🇧` |
-| `FL-地区-德国` | `德国`、`法兰克福`、`Germany`、`DE`、`🇩🇪` |
-| `FL-地区-加拿大` | `加拿大`、`温哥华`、`多伦多`、`Canada`、`CA`、`🇨🇦` |
-| `FL-地区-澳大利亚` | `澳大利亚`、`澳洲`、`悉尼`、`Australia`、`AU`、`🇦🇺` |
-| `FL-地区-欧洲` | `欧洲`、`Europe`、`🇪🇺`，以及英国/德国/法国/荷兰/瑞士/瑞典/西班牙/意大利/波兰/奥地利/比利时/丹麦/挪威/芬兰/爱尔兰/葡萄牙/捷克/匈牙利/罗马尼亚/希腊等国家与城市名；短代码 `EU/UK/GB/DE/FR/NL/CH/SE/ES/PL/CZ/RO/GR/FI/DK/PT` |
-| `FL-地区-其他` | 未命中上述具体地区、也不属于欧洲聚合的节点，例如 `RUS 节点`、`Cache 节点`、`plus 节点`、`CN2 GIA`；provider-only 时用 `exclude-filter` 排除已知地区词后生成 |
+| `地区-香港` | `香港`、`Hong Kong`、`HK`、`🇭🇰` |
+| `地区-台湾` | `台湾`、`台北`、`Taiwan`、`TW`、`🇹🇼` |
+| `地区-新加坡` | `新加坡`、`狮城`、`Singapore`、`SG`、`🇸🇬` |
+| `地区-日本` | `日本`、`东京`、`大阪`、`Japan`、`JP`、`🇯🇵` |
+| `地区-韩国` | `韩国`、`首尔`、`Korea`、`KR`、`🇰🇷` |
+| `地区-美国` | `美国`、`洛杉矶`、`圣何塞`、`US`、`USA`、`🇺🇸` |
+| `地区-英国` | `英国`、`伦敦`、`UK`、`GB`、`🇬🇧` |
+| `地区-德国` | `德国`、`法兰克福`、`Germany`、`DE`、`🇩🇪` |
+| `地区-加拿大` | `加拿大`、`温哥华`、`多伦多`、`Canada`、`CA`、`🇨🇦` |
+| `地区-澳大利亚` | `澳大利亚`、`澳洲`、`悉尼`、`Australia`、`AU`、`🇦🇺` |
+| `地区-欧洲` | `欧洲`、`Europe`、`🇪🇺`，以及英国/德国/法国/荷兰/瑞士/瑞典/西班牙/意大利/波兰/奥地利/比利时/丹麦/挪威/芬兰/爱尔兰/葡萄牙/捷克/匈牙利/罗马尼亚/希腊等国家与城市名；短代码 `EU/UK/GB/DE/FR/NL/CH/SE/ES/PL/CZ/RO/GR/FI/DK/PT` |
+| `地区-其他` | 未命中上述具体地区、也不属于欧洲聚合的节点，例如 `RUS 节点`、`Cache 节点`、`plus 节点`、`CN2 GIA`；provider-only 时用 `exclude-filter` 排除已知地区词后生成 |
 
-短代码使用边界匹配，`RUS` 不会命中 `US`，`node` 不会命中 `DE`。节点名不含地区、只写中转/专线、或 provider-only 订阅的节点，不会生成对应具体地区组；内联节点会进入 `FL-地区-其他`，provider 节点由 `exclude-filter` 决定。欧洲组同时覆盖英国/德国节点，因此选中它时可选范围比具体国家组大。
+短代码使用边界匹配，`RUS` 不会命中 `US`，`node` 不会命中 `DE`。节点名不含地区、只写中转/专线、或 provider-only 订阅的节点，不会生成对应具体地区组；内联节点会进入 `地区-其他`，provider 节点由 `exclude-filter` 决定。欧洲组同时覆盖英国/德国节点，因此选中它时可选范围比具体国家组大。
 
 ### 4.1 怎么换节点
 
-- **换全局出口**：打开 `FL-节点选择`，选一个节点。AI、流媒体、社交、下载、兜底都跟随这个选择。
-- **默认不会自动切换**：节点挂了、订阅重置、健康检查误判都不会改变出口 IP；需要手动在 `FL-节点选择` 里换节点。这是 IP 稳定优先的默认行为。
-- **想要最低延迟**：在 `FL-节点选择` 里选 `FL-延迟优选`。它只比较延迟，节点波动时可能换 IP；需要固定 IP 的 AI/银行业务不要选。
-- **想按地区自动选**：在 `FL-节点选择` 里选 `FL-地区-香港` 等地区组。所有域名规则都跟着 `FL-节点选择` 走，同一时刻仍只有一个出口。地区组内部是 `url-test`，会在该地区节点间自动换节点，需要固定 IP 时不要选。
-- **地区组会随订阅变化**：更新订阅后某地区没有节点了，该地区组会消失；已保存的选择会回退到 `FL-节点选择` 的第一个节点。
-- **未识别地区的节点**：`RUS`、`Cache`、`plus`、`CN2 GIA` 等会进入 `FL-地区-其他`；provider-only 时其他组可能为空，`empty-fallback: REJECT` 会拒绝，不会回退直连。
+- **换全局出口**：打开 `节点选择`，选一个节点。AI、流媒体、社交、下载、兜底都跟随这个选择。
+- **默认不会自动切换**：节点挂了、订阅重置、健康检查误判都不会改变出口 IP；需要手动在 `节点选择` 里换节点。这是 IP 稳定优先的默认行为。
+- **想要最低延迟**：在 `节点选择` 里选 `延迟优选`。它只比较延迟，节点波动时可能换 IP；需要固定 IP 的 AI/银行业务不要选。
+- **想按地区自动选**：在 `节点选择` 里选 `地区-香港` 等地区组。所有域名规则都跟着 `节点选择` 走，同一时刻仍只有一个出口。地区组内部是 `url-test`，会在该地区节点间自动换节点，需要固定 IP 时不要选。
+- **地区组会随订阅变化**：更新订阅后某地区没有节点了，该地区组会消失；已保存的选择会回退到 `节点选择` 的第一个节点。
+- **未识别地区的节点**：`RUS`、`Cache`、`plus`、`CN2 GIA` 等会进入 `地区-其他`；provider-only 时其他组可能为空，`empty-fallback: REJECT` 会拒绝，不会回退直连。
 - **慢节点显示超时/被隐藏**：脚本的自动组健康检查超时已放宽到 `PROBE_TIMEOUT = 5000`（5 秒），500ms 节点不会被脚本的 `url-test` 排除。FlClash 列表里的“隐藏超时节点”是应用层显示筛选（代理页 → 更多 → 设置 → 筛选）；如果 500ms 节点被隐藏，先关掉这个开关，或在 FlClash 0.9.2+ 的设置里调大延迟测试超时。脚本不能改应用层显示阈值。
-- **不要试图给不同业务分叉**：所有域名规则直接指向 `FL-节点选择`，设计上不允许 AI 走香港、流媒体走美国。要分叉只能改脚本，代价是多出口。
-- **WebRTC 需要通话**：`FL-WebRTC` 默认跟随 `FL-节点选择`；需要硬阻断时切到 `REJECT-DROP`。节点必须支持 UDP。
-- **让未命中流量直连**：把 `FL-漏网之鱼` 切到 `DIRECT`；AI/流媒体等已命中的域名不受影响。国外 DoH 端点有独立规则，仍指向 `FL-节点选择`，不会因为切到直连而断开。
-- **固定 IP / 自动切换的取舍**：默认不自动切换；但如果手动选了 `FL-延迟优选` / `FL-地区-*`，这些组内部仍会按延迟自动换节点，需要严格固定 IP 时选手动单节点。
-- **如何开启自动故障转移**：把脚本常量 `ENABLE_FAILOVER` 改为 `true`，重新保存并刷新订阅。规则和兜底/WebRTC/语音组会改为指向 `FL-故障转移`。注意：fallback 对瞬时故障会立即切换，回切要等下一个 300s 健康检查；订阅重置时嵌套组的健康数据尚未就绪，也可能先跳到第一个真实节点。IP 稳定优先时不要开启。
+- **不要试图给不同业务分叉**：所有域名规则直接指向 `节点选择`，设计上不允许 AI 走香港、流媒体走美国。要分叉只能改脚本，代价是多出口。
+- **WebRTC 需要通话**：`WebRTC` 默认跟随 `节点选择`；需要硬阻断时切到 `REJECT-DROP`。节点必须支持 UDP。
+- **让未命中流量直连**：把 `漏网之鱼` 切到 `DIRECT`；AI/流媒体等已命中的域名不受影响。国外 DoH 端点有独立规则，仍指向 `节点选择`，不会因为切到直连而断开。
+- **固定 IP / 自动切换的取舍**：默认不自动切换；但如果手动选了 `延迟优选` / `地区-*`，这些组内部仍会按延迟自动换节点，需要严格固定 IP 时选手动单节点。
+- **如何开启自动故障转移**：把脚本常量 `ENABLE_FAILOVER` 改为 `true`，重新保存并刷新订阅。规则和兜底/WebRTC/语音组会改为指向 `故障转移`。注意：fallback 对瞬时故障会立即切换，回切要等下一个 300s 健康检查；订阅重置时嵌套组的健康数据尚未就绪，也可能先跳到第一个真实节点。IP 稳定优先时不要开启。
 
 ### 4.2 信息节点
 
-`剩余流量`、`套餐到期`、`官网入口`、`订阅` 等名称会从 `FL-节点选择` 排除，但**不会从 `config.proxies` 删除**。`官网专线` 视为正常节点，不会被误杀。
+`剩余流量`、`套餐到期`、`官网入口`、`订阅` 等名称会从 `节点选择` 排除，但**不会从 `config.proxies` 删除**。`官网专线` 视为正常节点，不会被误杀。
 
 ## 5. 规则顺序
 
 规则从脚本内联生成，顺序固定：
 
-1. DNS 端点：`1.1.1.1` / `1.0.0.1 → FL-节点选择`；`223.5.5.5` / `1.12.12.12` / `119.29.29.29 → DIRECT`
+1. DNS 端点：`1.1.1.1` / `1.0.0.1 → 节点选择`；`223.5.5.5` / `1.12.12.12` / `119.29.29.29 → DIRECT`
 2. 国产 ROM 已知 NTP 域名（`time.oplus.com`、`time.miui.com`、`time.huawei.com`、`ntp.aliyun.com` 等）→ `DIRECT`
-3. `DST-PORT,3478/3479/5349/19302-19309 → FL-WebRTC`
-4. 精确 STUN 域名（`stun.l.google.com` 等）→ `FL-WebRTC`
-5. 业务域名后缀 → `FL-节点选择`（不再按 AI/流媒体/社交/下载分组）
-6. `GEOSITE,google → FL-节点选择`
+3. `DST-PORT,3478/3479/5349/19302-19309 → WebRTC`
+4. 精确 STUN 域名（`stun.l.google.com` 等）→ `WebRTC`
+5. 业务域名后缀 → `节点选择`（不再按 AI/流媒体/社交/下载分组）
+6. `GEOSITE,google → 节点选择`
 7. 私有域名后缀、`GEOSITE,private`、私有 IPv4/IPv6 CIDR → `DIRECT`
 8. `.cn` / `.中国` 后缀 → `DIRECT`
-9. `GEOSITE,geolocation-!cn → FL-节点选择`
+9. `GEOSITE,geolocation-!cn → 节点选择`
 10. `GEOSITE,cn → DIRECT`
 11. `GEOIP,CN → DIRECT,no-resolve`
-12. `MATCH,FL-漏网之鱼`
+12. `MATCH,漏网之鱼`
 
 关键点：
 
-- 所有“走代理”的规则目标统一是真正出口：默认 `FL-节点选择`；开启 `ENABLE_FAILOVER=true` 后自动改为 `FL-故障转移`，规则顺序不变。
-- DNS 端点规则放在最前，保证用户把 `FL-漏网之鱼` 切直连时，国外 DoH 仍然走代理，不会 DNS 失败或回退。
+- 所有“走代理”的规则目标统一是真正出口：默认 `节点选择`；开启 `ENABLE_FAILOVER=true` 后自动改为 `故障转移`，规则顺序不变。
+- DNS 端点规则放在最前，保证用户把 `漏网之鱼` 切直连时，国外 DoH 仍然走代理，不会 DNS 失败或回退。
 - NTP 规则只放行国产 ROM 已知时间服务器，不放行境外 NTP 或任意 `DST-PORT,123`；NTP 是明文协议，这里的目标是保证系统时间正确，避免 TLS 证书校验失败，而不是把时间查询也送进代理。
 - `GEOSITE,google` 放在 `.cn` / `GEOSITE,cn` / `GEOIP,CN` 之前，避免 Play 商店和 Google 服务被误判直连；这是国行 ColorOS 上 Play 下载卡“等待中”的常见原因。
 - `geolocation-!cn` 放在 `GEOSITE,cn` / `GEOIP,CN` 之前，避免“境外域名解析到国内 CDN”被误判直连。
@@ -186,14 +186,14 @@ AI/流媒体/社交/下载的域名规则直接指向 `FL-节点选择`，不再
 
 ### 5.1 海外软件域名覆盖
 
-`BUSINESS` 里的域名现在直接指向 `FL-节点选择`，不再为每个分类建一个只含单一成员的 `select` 组；分类只用于生成规则，不会产生多出口。本版补充了常用但容易被 `GEOSITE,cn` / `GEOIP,CN` 误判或缺少显式规则的服务：
+`BUSINESS` 里的域名现在直接指向 `节点选择`，不再为每个分类建一个只含单一成员的 `select` 组；分类只用于生成规则，不会产生多出口。本版补充了常用但容易被 `GEOSITE,cn` / `GEOIP,CN` 误判或缺少显式规则的服务：
 
 - AI：Copilot（含 GitHub Copilot 代理域名）、Sora、Character.AI、HuggingFace Spaces、Replicate、Fal、Together、Groq、Cohere、ElevenLabs、Suno、Runway、Luma、Pika、Civitai、Ollama、LM Studio、LiveKit（ChatGPT 语音）。
 - 流媒体：SoundCloud、Deezer、Tidal、Pandora、iHeart、TuneIn、Audible、Hulu、Peacock、Paramount+、Crunchyroll、DAZN、BBC iPlayer、Kick、Rumble、Nebula、CuriosityStream、Amazon/Prime Video。
 - 社交/通讯/办公：Signal、LINE、Naver、Kakao、Viber、Zoom、Slack、Webex、Microsoft Teams/Office/Outlook/OneDrive/SharePoint、Notion、Atlassian/Trello、Asana、Miro、Figma、Canva、LinkedIn、Pinterest、Snapchat、TikTok/CapCut、Threads、Bluesky、VK。
 - 下载/开发：npm、Yarn、pnpm、crates.io、RubyGems、Packagist、Maven、Gradle、Go、Rust、Node.js、Deno、Bun、Python、Adoptium、Azul、SDKMAN、JetBrains、Visual Studio、GitHub Container Registry、Quay、GCR、Artifact Registry、Kubernetes registry、Helm、HashiCorp、Terraform、Vercel/Netlify/Cloudflare Pages/Workers、Supabase、Firebase、Heroku、Render、Railway、AWS/Azure 存储、MEGA、MediaFire、Dropbox、Box、pCloud、pixeldrain、Gofile、Catbox、R2、Backblaze B2、Wasabi、DigitalOcean Spaces、APK 镜像、Linux 发行版镜像等。
 
-这些域名仍然是 `DOMAIN-SUFFIX` 精确后缀，不使用 `DOMAIN-KEYWORD`，避免宽泛匹配误伤国内域名。规则数量增加会增加每次连接的少量字符串匹配成本；当前约 420 条规则，在手机 CPU 上仍远小于一次 DNS/握手开销。如果某个域名没有列出，它仍会走 `GEOSITE,geolocation-!cn` 或 `MATCH,FL-漏网之鱼`，默认仍是代理，不会因此直连。
+这些域名仍然是 `DOMAIN-SUFFIX` 精确后缀，不使用 `DOMAIN-KEYWORD`，避免宽泛匹配误伤国内域名。规则数量增加会增加每次连接的少量字符串匹配成本；当前约 420 条规则，在手机 CPU 上仍远小于一次 DNS/握手开销。如果某个域名没有列出，它仍会走 `GEOSITE,geolocation-!cn` 或 `MATCH,漏网之鱼`，默认仍是代理，不会因此直连。
 
 ## 6. DNS 解析路径
 
@@ -224,14 +224,14 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 ### 7.1 单出口
 
-1. 在 `FL-节点选择` 手动选一个具体节点（不要选 `FL-延迟优选`，否则测速中途可能换 IP）。
-2. 确认 `FL-节点选择` 是唯一出口（默认没有 `FL-故障转移`）；所有代理域名规则的目标都是 `FL-节点选择`，直连规则目标是 `DIRECT`。
+1. 在 `节点选择` 手动选一个具体节点（不要选 `延迟优选`，否则测速中途可能换 IP）。
+2. 确认 `节点选择` 是唯一出口（默认没有 `故障转移`）；所有代理域名规则的目标都是 `节点选择`，直连规则目标是 `DIRECT`。
 3. 分别访问：
    - `https://api.ipify.org`
    - `https://ipinfo.io/json`
    - `https://www.cloudflare.com/cdn-cgi/trace`
 4. 三个结果里的原始 IP 应一致。
-5. 默认模式：让节点短暂抖动或重置订阅，确认出口 IP 不跳；节点真正失效时需要手动在 `FL-节点选择` 里换节点。
+5. 默认模式：让节点短暂抖动或重置订阅，确认出口 IP 不跳；节点真正失效时需要手动在 `节点选择` 里换节点。
 6. 可选模式：把 `ENABLE_FAILOVER` 改为 `true` 后再测失效/恢复；应看到切换到第一个可用节点，并在下一个 300s 健康检查后切回，同时接受切换期间 IP 变化。
 
 如果原始 IP 一致，但检测站把同一个 IP 标成不同国家，这是 GeoIP 数据库差异，不是多出口。
@@ -248,7 +248,7 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 - 检测站显示“真实 IP 未泄漏”即可。
 - WebRTC 可能显示 `198.18.0.1`：这是 FlClash TUN 虚拟网卡地址，不是你的公网 IP。脚本不能隐藏它；要隐藏只能在浏览器关闭 WebRTC，或设置 `disable_non_proxied_udp`。
-- `FL-WebRTC` 默认跟随 `FL-节点选择`；需要硬阻断 STUN 时切到 `REJECT-DROP`。
+- `WebRTC` 默认跟随 `节点选择`；需要硬阻断 STUN 时切到 `REJECT-DROP`。
 - “本地直连探针”显示你的宽带 IP，是检测站故意发起的直连测试，不是代理链路泄漏；如果要连它都隐藏，必须让所有浏览器流量强制代理，代价是 CN 直连策略失效。
 
 ### 7.4 国内 App
@@ -258,17 +258,17 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 ## 8. 常见问题
 
-**Q1：为什么只剩 `FL-*` 组，原订阅的组没了？**
+**Q1：为什么只剩自建组，原订阅的组没了？**
 
 本版全量替换策略组，避免旧规则把流量送到旧组造成多出口。原节点仍在 `config.proxies` 里，只是不再使用旧组名。
 
 **Q2：有没有自动选择 / 故障转移 / 地区组？**
 
-默认没有自动故障转移：`FL-节点选择`（`select`）就是唯一出口，手动选中的节点一直使用，IP 稳定。`FL-延迟优选` 是全节点测速，`FL-地区-*` 按名称识别地区，另有一个覆盖全欧洲的 `FL-地区-欧洲` 聚合组和一个兜底的 `FL-地区-其他`。这些自动组仍是可选项；主动选 `url-test` 组后，测速波动可能换节点、换出口 IP；需要固定 IP 时选手动节点。需要自动故障转移时把 `ENABLE_FAILOVER` 改为 `true`，才会生成 `FL-故障转移`（`fallback`）；它会对瞬时故障立即切换，回切要等下一个 300s 健康检查。
+默认没有自动故障转移：`节点选择`（`select`）就是唯一出口，手动选中的节点一直使用，IP 稳定。`延迟优选` 是全节点测速，`地区-*` 按名称识别地区，另有一个覆盖全欧洲的 `地区-欧洲` 聚合组和一个兜底的 `地区-其他`。这些自动组仍是可选项；主动选 `url-test` 组后，测速波动可能换节点、换出口 IP；需要固定 IP 时选手动节点。需要自动故障转移时把 `ENABLE_FAILOVER` 改为 `true`，才会生成 `故障转移`（`fallback`）；它会对瞬时故障立即切换，回切要等下一个 300s 健康检查。
 
-**Q3：`FL-WebRTC` 默认走代理还是阻断？**
+**Q3：`WebRTC` 默认走代理还是阻断？**
 
-默认成员是 `[FL-节点选择, REJECT-DROP]`，即跟随主出口，避免浏览器通话、在线面试、部分注册验证静默失败。需要硬阻断 STUN/TURN 时，在 `FL-WebRTC` 里切到 `REJECT-DROP`；要通话时保持在 `FL-节点选择`，并确保节点支持 UDP。
+默认成员是 `[节点选择, REJECT-DROP]`，即跟随主出口，避免浏览器通话、在线面试、部分注册验证静默失败。需要硬阻断 STUN/TURN 时，在 `WebRTC` 里切到 `REJECT-DROP`；要通话时保持在 `节点选择`，并确保节点支持 UDP。
 
 **Q4：为什么 DNS 失败时不能上网？**
 
@@ -280,7 +280,7 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 **Q6：同一个节点还是有两个 IP？**
 
-先确认不是 GeoIP 库把同一 IP 标成两个国家，也不是把 `FL-节点选择` 切到了 `FL-延迟优选` / `FL-地区-*`。若原始 IP 确实不同，通常是机场节点多入口负载均衡或中转池；脚本无法改变节点侧出口，换单入口节点。
+先确认不是 GeoIP 库把同一 IP 标成两个国家，也不是把 `节点选择` 切到了 `延迟优选` / `地区-*`。若原始 IP 确实不同，通常是机场节点多入口负载均衡或中转池；脚本无法改变节点侧出口，换单入口节点。
 
 **Q7：WebRTC 还是显示 `198.18.0.1`？**
 
@@ -296,7 +296,7 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 **Q10：想给不同业务分配不同节点怎么办？**
 
-本版故意不支持，以保证单出口。所有域名规则直接指向 `FL-节点选择`，没有按业务划分的组；需要多出口时，修改 `buildRules()`/`buildGroups()`，为特定域名创建独立目标，但这会重新引入多出口风险。
+本版故意不支持，以保证单出口。所有域名规则直接指向 `节点选择`，没有按业务划分的组；需要多出口时，修改 `buildRules()`/`buildGroups()`，为特定域名创建独立目标，但这会重新引入多出口风险。
 
 **Q11：500ms 的节点显示超时或被隐藏，脚本能放宽吗？**
 
@@ -304,11 +304,11 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 **Q12：脚本能彻底解决 WebRTC 泄漏吗？**
 
-**不能彻底解决。** 脚本能做的只有规则层处理：默认把 STUN/TURN 端口和精确 STUN 域名送进 `FL-WebRTC`，并让 `FL-WebRTC` 跟随 `FL-节点选择`；需要硬阻断时切到 `REJECT-DROP`。但浏览器仍可能在本地生成 host candidate（局域网地址、TUN 地址 `198.18.0.1` 或 mDNS 主机名），这部分不经过 mihomo 规则，脚本无法控制。要接近“不泄漏”，必须在浏览器层关闭 WebRTC，或使用支持 `disable_non_proxied_udp` / ICE 仅走代理的浏览器策略；Android 上的常见浏览器并不都提供这个开关。因此本脚本的定位是“阻断直连泄漏、保证默认不上报真实公网 IP”，不是“修复 WebRTC 本身”。
+**不能彻底解决。** 脚本能做的只有规则层处理：默认把 STUN/TURN 端口和精确 STUN 域名送进 `WebRTC`，并让 `WebRTC` 跟随 `节点选择`；需要硬阻断时切到 `REJECT-DROP`。但浏览器仍可能在本地生成 host candidate（局域网地址、TUN 地址 `198.18.0.1` 或 mDNS 主机名），这部分不经过 mihomo 规则，脚本无法控制。要接近“不泄漏”，必须在浏览器层关闭 WebRTC，或使用支持 `disable_non_proxied_udp` / ICE 仅走代理的浏览器策略；Android 上的常见浏览器并不都提供这个开关。因此本脚本的定位是“阻断直连泄漏、保证默认不上报真实公网 IP”，不是“修复 WebRTC 本身”。
 
 **Q13：Play 商店下载一直卡在“等待中”怎么办？**
 
-优先确认脚本已更新到包含 Play 规则的版本，并刷新订阅、完全断开 VPN 再重连。本版已把 `play.google.com`、`play.googleapis.com`、`android.clients.google.com`、`dl.google.com`、`gvt1.com`、`gvt2.com`、`gstatic.com`、`googleapis.com`、`android.com` 的业务规则指向 `FL-节点选择`，并在 CN 直连规则之前加入 `GEOSITE,google → FL-节点选择`，避免 Play 下载 CDN 被 `GEOSITE,cn` / `GEOIP,CN` 误判直连。若仍卡住，检查 `FL-节点选择` 是否选了一个可用节点（不要选已失效节点），并确认系统没有启用私人 DNS 或 FlClash 应用级 DNS 覆写。部分机场会阻断 Google Play 下载，换一个节点或机场再测。
+优先确认脚本已更新到包含 Play 规则的版本，并刷新订阅、完全断开 VPN 再重连。本版已把 `play.google.com`、`play.googleapis.com`、`android.clients.google.com`、`dl.google.com`、`gvt1.com`、`gvt2.com`、`gstatic.com`、`googleapis.com`、`android.com` 的业务规则指向 `节点选择`，并在 CN 直连规则之前加入 `GEOSITE,google → 节点选择`，避免 Play 下载 CDN 被 `GEOSITE,cn` / `GEOIP,CN` 误判直连。若仍卡住，检查 `节点选择` 是否选了一个可用节点（不要选已失效节点），并确认系统没有启用私人 DNS 或 FlClash 应用级 DNS 覆写。部分机场会阻断 Google Play 下载，换一个节点或机场再测。
 
 **Q14：为什么海外 App 突然全部报证书错误/连接失败？**
 
@@ -320,35 +320,35 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 **Q16：为什么出口 IP 会变，过一会又变回去？**
 
-默认模式不会自动切换，IP 只会因为你在 `FL-节点选择` 里手动换节点而变；订阅重置、短暂抖动、健康检查误判都不会跳 IP。只有在 `ENABLE_FAILOVER=true` 时，fallback 才会在节点失联后切换、恢复后切回，IP 会变两次；需要严格固定 IP 时不要开启，也不要选 `FL-延迟优选` / `FL-地区-*`。
+默认模式不会自动切换，IP 只会因为你在 `节点选择` 里手动换节点而变；订阅重置、短暂抖动、健康检查误判都不会跳 IP。只有在 `ENABLE_FAILOVER=true` 时，fallback 才会在节点失联后切换、恢复后切回，IP 会变两次；需要严格固定 IP 时不要开启，也不要选 `延迟优选` / `地区-*`。
 
 **Q17：分组图标不显示怎么办？**
 
 图标由 FlClash 客户端从 jsDelivr 拉取，脚本本身不下载。CDN 被墙、离线或图片 404 时只是不显示图标，不影响分组和分流。可以把脚本里的 `ICON_BASE` 换成 `https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/`、`fastly` 或 `gcore` 镜像；不需要图标时把 `ICONS_ENABLED` 改为 `false`。
 
-**Q18：`FL-地区-其他` 是什么？**
+**Q18：`地区-其他` 是什么？**
 
-它收容没有命中任何具体地区、也不属于欧洲聚合的节点，例如 `RUS 节点`、`Cache 节点`、`plus 节点`、`CN2 GIA`。法国等只命中欧洲的节点留在 `FL-地区-欧洲`，不会重复进入其他。provider 节点由 `exclude-filter` 排除已知地区词后进入；没有未分类节点且没有 provider 时不生成该组。
+它收容没有命中任何具体地区、也不属于欧洲聚合的节点，例如 `RUS 节点`、`Cache 节点`、`plus 节点`、`CN2 GIA`。法国等只命中欧洲的节点留在 `地区-欧洲`，不会重复进入其他。provider 节点由 `exclude-filter` 排除已知地区词后进入；没有未分类节点且没有 provider 时不生成该组。
 
 **Q19：provider-only 为什么没有地区组 / 其他组为空？**
 
-脚本阶段拿不到 provider 节点名，无法按名称生成具体地区组；`FL-地区-其他` 仍会生成，并用 `exclude-filter` 过滤，如果 provider 节点全被地区词命中就会为空，`empty-fallback: REJECT` 会拒绝而不是直连。`FL-节点选择` 的默认选择这时会固定到 `FL-延迟优选`。
+脚本阶段拿不到 provider 节点名，无法按名称生成具体地区组；`地区-其他` 仍会生成，并用 `exclude-filter` 过滤，如果 provider 节点全被地区词命中就会为空，`empty-fallback: REJECT` 会拒绝而不是直连。`节点选择` 的默认选择这时会固定到 `延迟优选`。
 
 **Q20：如何开启/关闭自动故障转移？**
 
-默认关闭。把 `ENABLE_FAILOVER` 改为 `true` 才生成 `FL-故障转移`，规则和兜底/WebRTC/语音组改为指向它；改回 `false` 就恢复手动单出口。开启前请接受：fallback 对瞬时故障会立即切换，回切要等下一个 300s 健康检查；订阅重置时嵌套组健康数据尚未就绪，也可能先跳到第一个真实节点，造成 IP 跳变。
+默认关闭。把 `ENABLE_FAILOVER` 改为 `true` 才生成 `故障转移`，规则和兜底/WebRTC/语音组改为指向它；改回 `false` 就恢复手动单出口。开启前请接受：fallback 对瞬时故障会立即切换，回切要等下一个 300s 健康检查；订阅重置时嵌套组健康数据尚未就绪，也可能先跳到第一个真实节点，造成 IP 跳变。
 
-**Q21：开启故障转移后，FlClash 显示 `FL-节点选择` 有延迟，但实际用了别的节点且不回切？**
+**Q21：开启故障转移后，FlClash 显示 `节点选择` 有延迟，但实际用了别的节点且不回切？**
 
-先确认脚本包含 `HEALTH_CHECK_EXPECTED_STATUS = '*'`。旧逻辑要求健康检查返回 204，而 FlClash 的延迟测试接受任意 HTTP 状态；节点返回 200/301/403 时会出现“UI 成功、内核判死”，日本组所有节点被标死 → `FL-节点选择` 不健康 → fallback 用第一个可用真实节点，恢复后也不回切。v2.1.0 默认关闭故障转移，就是为了避免这类 IP 跳变。
+先确认脚本包含 `HEALTH_CHECK_EXPECTED_STATUS = '*'`。旧逻辑要求健康检查返回 204，而 FlClash 的延迟测试接受任意 HTTP 状态；节点返回 200/301/403 时会出现“UI 成功、内核判死”，日本组所有节点被标死 → `节点选择` 不健康 → fallback 用第一个可用真实节点，恢复后也不回切。v2.1.0 默认关闭故障转移，就是为了避免这类 IP 跳变。
 
-如果仍开启故障转移，再看 `FL-故障转移` 成员上的蓝色图钉：这是 FlClash 的 “preferred” 固定成员，不是脚本的选择。点一次成员会固定它，再点同一成员才会取消。如果图钉固定在某个原始节点上，fallback 会优先用它，即使 `FL-节点选择` 健康；需要回到 `FL-节点选择` 时把图钉取消。脚本无法清除 FlClash 自己保存的 preferred 状态。
+如果仍开启故障转移，再看 `故障转移` 成员上的蓝色图钉：这是 FlClash 的 “preferred” 固定成员，不是脚本的选择。点一次成员会固定它，再点同一成员才会取消。如果图钉固定在某个原始节点上，fallback 会优先用它，即使 `节点选择` 健康；需要回到 `节点选择` 时把图钉取消。脚本无法清除 FlClash 自己保存的 preferred 状态。
 
-如果图钉在 `FL-节点选择` 上，它本来就是 fallback 的第一成员：内核的 `findAliveProxy` 第一次迭代就会检查它；只要 `AliveForTestUrl` 为 true，就直接返回它，根本不会再看后面的真实节点。它被跳过只说明内核把它判成了 false；第二个真实节点挂了只是让它继续落到更后面的节点，不是跳过 `FL-节点选择` 的原因。
+如果图钉在 `节点选择` 上，它本来就是 fallback 的第一成员：内核的 `findAliveProxy` 第一次迭代就会检查它；只要 `AliveForTestUrl` 为 true，就直接返回它，根本不会再看后面的真实节点。它被跳过只说明内核把它判成了 false；第二个真实节点挂了只是让它继续落到更后面的节点，不是跳过 `节点选择` 的原因。
 
 内核 false、FlClash 绿色不一致，常见原因是：健康检查状态码/URL 不一致（`204` 已改为 `*`）、嵌套地区组冷启动或健康数据未就绪（订阅重置时最明显）、或 FlClash 的全局测试 URL 与 `HEALTH_CHECK_URL` 不同。默认关闭故障转移后，这些问题都不再影响出口。
 
-另一种独立情况：如果图钉固定在某个原始节点上，fallback 会优先用那个节点；该节点挂掉后，mihomo 会清掉 preferred 并继续向后扫，当前这次不会回头再看 `FL-节点选择`，下一次拨号才会重新从头判断。
+另一种独立情况：如果图钉固定在某个原始节点上，fallback 会优先用那个节点；该节点挂掉后，mihomo 会清掉 preferred 并继续向后扫，当前这次不会回头再看 `节点选择`，下一次拨号才会重新从头判断。
 
 ## 9. 配置项
 
@@ -358,15 +358,15 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 | `DNS_FOREIGN_DOH` | 1.1.1.1 / 1.0.0.1 | 国外 DoH，只用 Cloudflare |
 | `DNS_DOMESTIC_PLAIN` | 223.5.5.5 / 119.29.29.29 | bootstrap DNS |
 | `DEFAULT_FAKE_IP_RANGE` | `198.18.0.1/16` | 安全 fake-ip 段 |
-| `WEBRTC_PORTS` | 3478/3479/5349/19302-19309 | 送入 `FL-WebRTC` |
-| `AUTO` | `FL-延迟优选` | 可选 `url-test` 组名 |
-| `FAILOVER` | `FL-故障转移` | 可选 `fallback` 出口组；仅在 `ENABLE_FAILOVER=true` 时生成 |
+| `WEBRTC_PORTS` | 3478/3479/5349/19302-19309 | 送入 `WebRTC` |
+| `AUTO` | `延迟优选` | 可选 `url-test` 组名 |
+| `FAILOVER` | `故障转移` | 可选 `fallback` 出口组；仅在 `ENABLE_FAILOVER=true` 时生成 |
 | `ENABLE_FAILOVER` | `false` | 默认关闭，优先保证 IP 稳定；改为 `true` 才启用自动故障转移 |
 | `FAILOVER_INTERVAL` | `300` | 启用故障转移时的健康检查间隔（秒）；回切也受它限制 |
 | `FAILOVER_MAX_FAILED` | `3` | 连续连接失败次数，达到后强制复检 |
 | `HEALTH_CHECK_URL` | `https://www.gstatic.com/generate_204` | 组/故障转移健康检查地址 |
 | `HEALTH_CHECK_EXPECTED_STATUS` | `*` | 健康检查接受任意 HTTP 响应，与 FlClash 延迟测试一致；写死 `204` 会把返回 200/301 的可用节点误判为死 |
-| `OTHER_REGION` | `FL-地区-其他` | 未分类节点的兜底地区组 |
+| `OTHER_REGION` | `地区-其他` | 未分类节点的兜底地区组 |
 | `ICON_BASE` | jsDelivr Qure Color | 组图标 URL 前缀；可换镜像 |
 | `ICONS_ENABLED` | `true` | 改为 `false` 不写 `icon` 字段 |
 | `PROBE_TIMEOUT` | `5000` | `url-test`/`fallback` 健康检查超时（毫秒）；放宽慢但可用的节点 |
@@ -381,9 +381,9 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 ## 10. 性能与安全
 
 - 800 节点 + 3000 条旧规则的基准约 **3.6 ms/次**（含地区名称扫描、图标和 `exclude-filter` 构造）；本版新规则约 420 条，实际加载仍远快于一次 DNS/握手。
-- 默认没有故障转移后台探测：`FL-节点选择` 是 `select`，不自动健康检查；只有你主动选 `FL-延迟优选` / `FL-地区-*` 时才按需测速。开启 `ENABLE_FAILOVER=true` 后，`FL-故障转移` 在使用时每个 `FAILOVER_INTERVAL` 检查一次成员（内联节点 + provider 节点），节点多时会增加后台请求，介意耗电可把间隔调到 600。
+- 默认没有故障转移后台探测：`节点选择` 是 `select`，不自动健康检查；只有你主动选 `延迟优选` / `地区-*` 时才按需测速。开启 `ENABLE_FAILOVER=true` 后，`故障转移` 在使用时每个 `FAILOVER_INTERVAL` 检查一次成员（内联节点 + provider 节点），节点多时会增加后台请求，介意耗电可把间隔调到 600。
 - 健康检查使用 `expected-status: '*'`，与 FlClash 的延迟测试（任何 HTTP 状态都算成功）一致。如果写死 `204`，返回 200/301/403 的节点会在 FlClash 显示成功、却被组健康检查判死；开启故障转移时会表现为“UI 显示节点选择正常，但 fallback 切到别的节点且不回切”。连接失败/超时仍然判死。
-- `FL-延迟优选` 和 `FL-地区-*` 仍是 `lazy`，只有选中时才测速，减少后台唤醒和电量消耗。
+- `延迟优选` 和 `地区-*` 仍是 `lazy`，只有选中时才测速，减少后台唤醒和电量消耗。
 - 地区组只为有内联节点命中的地区创建，最多 12 个（10 个具体地区 + 欧洲聚合 + 其他）；不会出现空 `url-test` 组导致内核加载失败。其他组在 provider-only 下可能没有可用成员，由 `empty-fallback: REJECT` 兜住。
 - 图标只写 URL，不产生脚本侧网络请求；FlClash 客户端按 `icon` 拉取，CDN 不可达时不影响加载。
 - 开启 `unified-delay`、`tcp-concurrent`、`keep-alive`、`profile.store-selected/store-fake-ip`、`dns.cache-algorithm=arc`、`dns.cache-max-size>=4096`，减少握手、重连和重复解析。
@@ -411,19 +411,19 @@ node flclash-extend.test.js
 
 当前 19 个测试覆盖：
 
-- 默认手动单出口：`FL-节点选择` 是真正出口，没有 `FL-故障转移`
-- 可选的 `FL-故障转移`（`fallback`）成员顺序、健康检查参数、无 `tolerance`
-- 所有组带 Qure `icon`，`FL-节点选择` / `FL-地区-其他` / 地区组映射正确
-- `FL-地区-其他` 内联语义（`RUS/Cache/plus` 进入，法国留在欧洲）、provider `exclude-filter`、无空组
+- 默认手动单出口：`节点选择` 是真正出口，没有 `故障转移`
+- 可选的 `故障转移`（`fallback`）成员顺序、健康检查参数、无 `tolerance`
+- 所有组带 Qure `icon`，`节点选择` / `地区-其他` / 地区组映射正确
+- `地区-其他` 内联语义（`RUS/Cache/plus` 进入，法国留在欧洲）、provider `exclude-filter`、无空组
 - 全量替换旧组/旧规则/旧规则集
-- 单出口组结构（域名规则和兜底/WebRTC/语音组只跟随 `FL-节点选择`）与可选 `FL-延迟优选`
+- 单出口组结构（域名规则和兜底/WebRTC/语音组只跟随 `节点选择`）与可选 `延迟优选`
 - `url-test` 健康检查超时为 5000ms
 - 所有 `select` / `url-test` / `fallback` 组 `empty-fallback: REJECT`，provider 失败不回退直连
 - 国产 ROM NTP 直连规则与 `fake-ip-filter`
 - 地区组识别（中英文/国旗/短代码）、`RUS` 不误判 `US`、一个节点只归一个具体地区
-- 欧洲聚合组：英国/德国节点同时进入具体组和 `FL-地区-欧洲`
+- 欧洲聚合组：英国/德国节点同时进入具体组和 `地区-欧洲`
 - 规则顺序与目标合法性
-- Google/Play 规则位于 CN 直连之前，Play 下载域名指向 `FL-节点选择`
+- Google/Play 规则位于 CN 直连之前，Play 下载域名指向 `节点选择`
 - 新增海外软件域名（npm/MEGA/GitHub Container Registry/Signal/Zoom/TikTok/SoundCloud/Hulu/Groq/Civitai 等）目标正确
 - DNS 端点固定路由、私有域名/IP、`.cn` 直连、`geolocation-!cn`
 - 信息节点排除、`官网专线` 保留
