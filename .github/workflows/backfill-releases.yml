@@ -1,0 +1,56 @@
+name: Backfill releases
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create missing releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          LATEST_TAG="$(git tag --list 'v*' --sort=-version:refname | head -n1)"
+
+          for TAG in $(git tag --list 'v*' --sort=-version:refname); do
+            VERSION="${TAG#v}"
+            SCRIPT="flclash-extend-v${VERSION}.js"
+            if [ ! -f "$SCRIPT" ]; then
+              echo "skip $TAG: $SCRIPT not found"
+              continue
+            fi
+
+            cp "$SCRIPT" flclash-extend.js
+            LATEST_ARG=""
+            if [ "$TAG" = "$LATEST_TAG" ]; then
+              LATEST_ARG="--latest"
+            fi
+
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$SCRIPT" "flclash-extend.js" --clobber
+              if [ -n "$LATEST_ARG" ]; then
+                gh release edit "$TAG" --latest
+              fi
+            else
+              gh release create "$TAG" \
+                "$SCRIPT" \
+                "flclash-extend.js" \
+                --title "$TAG" \
+                --notes "FlClash 扩展脚本 $TAG。版本历史与功能见 README.md。" \
+                $LATEST_ARG
+            fi
+          done
