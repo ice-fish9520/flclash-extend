@@ -9,23 +9,24 @@ FlClash 0.9.x / mihomo 扩展脚本：全量替换策略组与规则，默认手
 
 FlClash → 配置 → 扩展脚本 → 新建脚本 → 右侧菜单 → URL，填入下面任意一个地址，然后点“同步”：
 
-```text
-https://github.com/ice-fish9520/flclash-extend/releases/latest/download/flclash-extend.js
-```
-
-如果客户端不跟随 GitHub Release 重定向，使用 raw 固定地址：
+推荐 raw 固定地址（无重定向，最直接）：
 
 ```text
 https://raw.githubusercontent.com/ice-fish9520/flclash-extend/main/flclash-extend.js
 ```
 
-国内网络可试 jsDelivr 镜像：
+国内网络可优先试 jsDelivr 镜像：
 
 ```text
 https://cdn.jsdelivr.net/gh/ice-fish9520/flclash-extend@main/flclash-extend.js
 ```
 
-- Release 地址指向“最新正式版”的稳定资产，每次发版自动更新。
+Release 的最新版固定资产（GitHub 官方地址；如果客户端不跟随重定向或网络受限，改用上面两个）：
+
+```text
+https://github.com/ice-fish9520/flclash-extend/releases/latest/download/flclash-extend.js
+```
+
 - `main/flclash-extend.js` 是仓库里的最新版副本，与最新 Release 内容一致。
 - 历史版本在 [Releases](https://github.com/ice-fish9520/flclash-extend/releases) 中，每个版本同时附带版本化文件 `flclash-extend-vX.Y.Z.js` 和稳定文件名 `flclash-extend.js`。
 
