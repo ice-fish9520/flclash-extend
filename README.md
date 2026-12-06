@@ -158,6 +158,21 @@ https://github.com/ice-fish9520/flclash-extend/releases/latest/download/flclash-
 
 - 仓库 `main` 保留最新脚本和测试；历史版本从 Releases 下载。
 
+维护者发版步骤：
+
+1. 新建 `flclash-extend-vX.Y.Z.js`。
+2. 同步稳定副本：`cp flclash-extend-vX.Y.Z.js flclash-extend.js`。
+3. 更新 README 的当前版本、SHA-256 和版本历史。
+4. 提交并推送 `main`。
+5. 创建 annotated tag 并推送：
+
+```bash
+git tag -a vX.Y.Z -m "vX.Y.Z"
+git push origin vX.Y.Z
+```
+
+第 5 步会触发 Release workflow，自动创建 Release 并附带版本化文件和 `flclash-extend.js`。
+
 ## 隐私与安全
 
 - 不在仓库中保存订阅 URL、节点密码、UUID、token 或设备信息。
