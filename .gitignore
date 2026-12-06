@@ -1,0 +1,16 @@
+# Local/private data — never commit
+private/
+.env
+.env.*
+*.local
+*.secret
+*.token
+*.pem
+*.key
+id_rsa*
+known_hosts*
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.log
