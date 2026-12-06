@@ -169,6 +169,7 @@ function assertRuleTargetsValid(out) {
     '地区-新加坡',
     '地区-其他',
     '延迟优选',
+    'AI',
     'WebRTC',
     '语音通话',
     '漏网之鱼',
@@ -225,11 +226,19 @@ function assertRuleTargetsValid(out) {
   assert.strictEqual(out.proxies[5].udp, false, 'explicit udp:false must be preserved');
   assert.strictEqual(out.proxies[0].udp, true, 'missing udp must be filled');
 
-  assert.deepStrictEqual(group(out, 'WebRTC').proxies, ['节点选择', 'REJECT-DROP']);
+  assert.deepStrictEqual(group(out, 'WebRTC').proxies, [
+    '节点选择',
+    'DIRECT',
+    'REJECT-DROP',
+  ]);
   assert.deepStrictEqual(group(out, '语音通话').proxies, ['DIRECT', '节点选择']);
   assert.deepStrictEqual(group(out, '漏网之鱼').proxies, ['节点选择', 'DIRECT']);
-  assert.strictEqual(group(out, 'AI'), undefined, 'business groups collapsed');
-  assert.strictEqual(group(out, '流媒体'), undefined, 'business groups collapsed');
+  const ai = group(out, 'AI');
+  assert.strictEqual(ai.type, 'select', 'AI group must not auto-test');
+  assert.deepStrictEqual(ai.proxies, ['节点选择', 'DIRECT'], 'no US region in this fixture');
+  assert.strictEqual(ai['empty-fallback'], 'REJECT');
+  assert.strictEqual(ai.icon, ICON_BASE + 'AI.png');
+  assert.strictEqual(group(out, '流媒体'), undefined, 'streaming group not enabled');
   assert.strictEqual(group(out, '社交'), undefined, 'business groups collapsed');
   assert.strictEqual(group(out, '下载'), undefined, 'business groups collapsed');
   assert.strictEqual(group(out, '直连'), undefined, 'direct alias group removed');
@@ -263,8 +272,15 @@ function assertRuleTargetsValid(out) {
   assert(out.rules.includes('DST-PORT,500,语音通话'));
   assert(out.rules.includes('DST-PORT,4500,语音通话'));
   assert(out.rules.includes('DOMAIN-SUFFIX,3gppnetwork.org,语音通话'));
-  assert(out.rules.includes('DST-PORT,123,DIRECT'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,claude.ai,节点选择'));
+  assert(!out.rules.includes('DST-PORT,123,DIRECT'), 'broad NTP direct is disabled by default');
+  assert(out.rules.includes('DOMAIN-SUFFIX,weixin.qq.com,DIRECT'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,qq.com,DIRECT'));
+  const wechatRule = out.rules.indexOf('DOMAIN-SUFFIX,weixin.qq.com,DIRECT');
+  const webRtcPortRule = out.rules.indexOf('DST-PORT,3478,WebRTC');
+  assert(wechatRule !== -1 && webRtcPortRule !== -1);
+  assert(wechatRule < webRtcPortRule, 'WeChat direct rules must precede WebRTC port rules');
+  assert(out.rules.includes('DOMAIN-SUFFIX,claude.ai,AI'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,openai.com,AI'));
   assert(out.rules.includes('DOMAIN-SUFFIX,youtube.com,节点选择'));
   assert(out.rules.includes('DOMAIN-SUFFIX,github.com,节点选择'));
   assert(out.rules.includes('DOMAIN-SUFFIX,gvt1.com,节点选择'));
@@ -283,8 +299,8 @@ function assertRuleTargetsValid(out) {
   assert(out.rules.includes('DOMAIN-SUFFIX,tiktok.com,节点选择'));
   assert(out.rules.includes('DOMAIN-SUFFIX,soundcloud.com,节点选择'));
   assert(out.rules.includes('DOMAIN-SUFFIX,hulu.com,节点选择'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,groq.com,节点选择'));
-  assert(out.rules.includes('DOMAIN-SUFFIX,civitai.com,节点选择'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,groq.com,AI'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,civitai.com,AI'));
   assert(out.rules.includes('DOMAIN-SUFFIX,telegram.org,节点选择'));
   assert(out.rules.includes('DOMAIN-SUFFIX,lan,DIRECT'));
   assert(out.rules.includes('DOMAIN-SUFFIX,cn,DIRECT'));
@@ -514,11 +530,16 @@ function assertRuleTargetsValid(out) {
 // 5. Prototype pollution is skipped, no crash.
 {
   const config = JSON.parse(
-    '{"proxies":[{"name":"🇭🇰 香港 01","type":"ss"}],"__proto__":{"polluted":true},"constructor":{"x":1}}',
+    '{"proxies":[{"name":"🇭🇰 香港 01","type":"ss"}],"proxy-providers":{"p1":{"type":"http","url":"https://example.com/sub","override":{"__proto__":{"providerPolluted":true}}}},"__proto__":{"polluted":true},"constructor":{"x":1}}',
   );
   const r = run(config);
   assert.strictEqual(r.out.polluted, undefined);
   assert.strictEqual({}.polluted, undefined);
+  assert.strictEqual({}.providerPolluted, undefined);
+  assert.strictEqual(
+    Object.prototype.hasOwnProperty.call(r.out['proxy-providers'].p1.override, '__proto__'),
+    false,
+  );
   assert.strictEqual(Object.prototype.hasOwnProperty.call(r.out, 'constructor'), false);
   assert(names(r.out).includes('节点选择'));
   console.log('PASS prototype pollution guard');
@@ -650,6 +671,7 @@ function assertRuleTargetsValid(out) {
       { name: '故障转移', type: 'ss' },
       { name: '地区-其他', type: 'ss' },
       { name: 'WebRTC', type: 'ss' },
+      { name: 'AI', type: 'ss' },
       { name: '地区-香港', type: 'ss' },
       { name: 'DIRECT', type: 'ss' },
       { name: '正常节点', type: 'ss' },
@@ -662,6 +684,7 @@ function assertRuleTargetsValid(out) {
   assert(!select.proxies.includes('节点选择'));
   assert(!select.proxies.includes('故障转移'));
   assert(!select.proxies.includes('WebRTC'));
+  assert(!select.proxies.includes('AI'));
   assert(!select.proxies.includes('地区-香港'));
   assert(!select.proxies.includes('DIRECT'));
   assertRuleTargetsValid(out);
@@ -762,7 +785,9 @@ function assertRuleTargetsValid(out) {
       assert(select.proxies.indexOf(g.name) !== -1, 'region group must be selectable');
     }
   }
-  assert.strictEqual(group(out, 'AI'), undefined, 'business groups collapsed');
+  const ai = group(out, 'AI');
+  assert.strictEqual(ai.type, 'select', 'AI group is manual');
+  assert.deepStrictEqual(ai.proxies, ['节点选择', '地区-美国', 'DIRECT']);
   assertRuleTargetsValid(out);
   console.log('PASS region auto groups');
 }
@@ -994,12 +1019,44 @@ function assertRuleTargetsValid(out) {
   assert.strictEqual(failover['empty-fallback'], 'REJECT');
   assert.strictEqual(failover.tolerance, undefined, 'fallback must not use url-test tolerance');
   assert.strictEqual(failover.icon, ICON_BASE + 'Available.png');
-  assert.deepStrictEqual(group(out, 'WebRTC').proxies, ['故障转移', 'REJECT-DROP']);
+  assert.deepStrictEqual(group(out, 'AI').proxies, ['故障转移', 'DIRECT']);
+  assert.deepStrictEqual(group(out, 'WebRTC').proxies, [
+    '故障转移',
+    'DIRECT',
+    'REJECT-DROP',
+  ]);
   assert.deepStrictEqual(group(out, '语音通话').proxies, ['DIRECT', '故障转移']);
   assert.deepStrictEqual(group(out, '漏网之鱼').proxies, ['故障转移', 'DIRECT']);
   assert(out.rules.includes('GEOSITE,geolocation-!cn,故障转移'));
+  assert(out.rules.includes('DOMAIN-SUFFIX,openai.com,AI'));
   assertRuleTargetsValid(out);
   console.log('PASS optional failover mode');
+}
+
+// 20. ENABLE_AI_GROUP=false restores the single-exit business routing;
+//     ALLOW_NTP_PORT_DIRECT=true restores the broad UDP 123 opt-in.
+{
+  const noAiCode = code.replace('const ENABLE_AI_GROUP = true;', 'const ENABLE_AI_GROUP = false;');
+  assert.notStrictEqual(noAiCode, code, 'ENABLE_AI_GROUP toggle must exist');
+  const noAi = runSource(noAiCode, {
+    proxies: [{ name: '🇭🇰 香港 01', type: 'ss' }],
+    rules: ['MATCH,DIRECT'],
+  }).out;
+  assert.strictEqual(group(noAi, 'AI'), undefined, 'AI group can be disabled');
+  assert(noAi.rules.includes('DOMAIN-SUFFIX,openai.com,节点选择'));
+  assertRuleTargetsValid(noAi);
+
+  const ntpCode = code.replace(
+    'const ALLOW_NTP_PORT_DIRECT = false;',
+    'const ALLOW_NTP_PORT_DIRECT = true;',
+  );
+  assert.notStrictEqual(ntpCode, code, 'ALLOW_NTP_PORT_DIRECT toggle must exist');
+  const ntp = runSource(ntpCode, {
+    proxies: [{ name: '🇭🇰 香港 01', type: 'ss' }],
+    rules: ['MATCH,DIRECT'],
+  }).out;
+  assert(ntp.rules.includes('DST-PORT,123,DIRECT'));
+  console.log('PASS AI/NTP toggles');
 }
 
 console.log('ALL_RUNTIME_TESTS_PASS');

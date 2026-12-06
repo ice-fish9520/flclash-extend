@@ -1,13 +1,13 @@
 # FlClash 扩展脚本使用文档
 
-> 对象：`flclash-extend-v2.2.0.js`（2083 行，68,256 字节）
-> SHA-256：`9677a6ada7cec50dbbd4a565d5947f6b1d1e7f2836ce90cc35d45493b4bd9514`
+> 对象：`flclash-extend-v2.3.0.js`（2133 行，70,395 字节）
+> SHA-256：`0bdf7bd0d6501d00d8c3fdb6d616ac82f420108c184f334e10abb4ce2c2f6522`
 > 适用：FlClash 0.9.x + mihomo 内核；Android / Windows / macOS / Linux
 > 验证基线：国行 OPPO Reno / ColorOS，单脚本
 
 ## 1. 这一版做了什么
 
-一句话：**不再保留订阅自带的策略组和规则，全部重建；默认由 `节点选择`（`select`，手动选择）直接作为唯一出口，不自动切换，优先保证 IP 稳定；需要自动故障转移时把 `ENABLE_FAILOVER` 改为 `true`，才会生成 `故障转移`（`fallback`）。另提供可选的 `延迟优选`、按地区生成的 `地区-*`（含 `地区-其他`）和每个组的 Qure 图标。**
+一句话：**不再保留订阅自带的策略组和规则，全部重建；默认由 `节点选择`（`select`，手动选择）直接作为唯一出口，不自动切换，优先保证 IP 稳定；需要自动故障转移时把 `ENABLE_FAILOVER` 改为 `true`，才会生成 `故障转移`（`fallback`）。新增可选的 `AI` 业务组：默认跟随全局出口，手动切到 `地区-美国` 或 `DIRECT` 时只让 AI 流量单独出口。另提供可选的 `延迟优选`、按地区生成的 `地区-*`（含 `地区-其他`）和每个组的 Qure 图标。**
 
 综合参考三个脚本后，本版的做法是：
 
@@ -20,7 +20,8 @@
 | 策略组 | 删除订阅旧组，只保留自建组；默认 `节点选择`（`select`）就是真正出口；组名不再带 `FL-` 前缀 |
 | 手动优先 | 第一项是第一个真实节点；手动选中的节点一直使用，不自动切换，IP 稳定 |
 | 自动故障转移（可选） | 默认关闭。`ENABLE_FAILOVER=true` 时才生成 `故障转移`（`fallback`）；对瞬时故障会立即切换，回切要等下一个 300s 健康检查，可能造成 IP 跳变 |
-| 统一出口 | AI/流媒体/社交/下载、WebRTC、语音、兜底全部指向真正出口（默认 `节点选择`；开启故障转移时是 `故障转移`） |
+| AI 业务组（可选） | `AI` 是 `select` 组：成员为 `节点选择` → `地区-美国`（存在时）→ `DIRECT`，默认跟随全局出口；手动切到美国/DIRECT 时 AI 流量单独出口。`ENABLE_AI_GROUP=false` 可关闭 |
+| 统一出口 | 默认所有业务域名、WebRTC、语音、兜底都指向真正出口（`节点选择`；开启故障转移时是 `故障转移`）。只有 AI 组被手动切到美国/DIRECT 时才会出现第二个出口 |
 | 低延迟 | `延迟优选` 是 `lazy` 的 `url-test`，排在地区组之后；只有主动选它才自动测速换节点 |
 | 地区选优 | 根据内联节点名称识别香港/台湾/新加坡/日本/韩国/美国/英国/德国/加拿大/澳大利亚/欧洲，生成可选的 `地区-*`；未命中具体地区且不属于欧洲的节点进入 `地区-其他` |
 | 图标 | 每个组写入 Qure 彩色 PNG `icon`；由 FlClash 客户端拉取，脚本不联网；CDN 不可达时只是不显示 |
@@ -29,9 +30,9 @@
 | 国内域名/IP | `.cn` 后缀、`GEOSITE,cn` / `GEOIP,CN → DIRECT` |
 | 兜底 | `MATCH,漏网之鱼`，默认跟随 `节点选择` |
 | 失败关闭 | 所有 `select` / `url-test` / `fallback` 组写入 `empty-fallback: REJECT`，provider 拉取失败或组为空时拒绝，而不是回退直连 |
-| WebRTC | STUN/TURN 端口 → `WebRTC`；默认跟随 `节点选择`，可手动切 `REJECT-DROP` |
-| DNS | 国外只走 Cloudflare DoH；CN 走国内 DoH；private/局域网走 `system`；清空 `fallback`；删除 `dns.listen` |
-| 系统时间 | 国产 ROM 已知 NTP 域名 → `DIRECT`，避免 UDP 123 被代理节点丢弃导致 TLS 时间校验失败 |
+| WebRTC | STUN/TURN 端口 → `WebRTC`；默认跟随 `节点选择`，可手动切 `DIRECT` 或 `REJECT-DROP`；微信/QQ 域名在端口规则之前直连 |
+| DNS | 国外只走 Cloudflare DoH；CN 走国内 DoH；private/局域网走 `system`；清空 `fallback`；删除 `dns.listen`；AI/业务分组不改变 DNS 解析路径 |
+| 系统时间 | 国产 ROM 已知 NTP 域名 → `DIRECT`；默认关闭 `DST-PORT,123` 全量直连，避免任意 App 借 UDP 123 绕过代理 |
 | 海外软件 | AI/流媒体/社交/下载四类域名补全常用海外服务、开发工具、云存储、APK 镜像、系统镜像 |
 | 性能 | `unified-delay`、`tcp-concurrent`、`keep-alive-*`、`profile.store-selected/store-fake-ip`、`dns.cache-algorithm=arc`、`dns.cache-max-size=4096` |
 | 域名嗅探 | `sniffer` 开启，`force-dns-mapping`、`parse-pure-ip`、`override-destination`、HTTP/TLS/QUIC |
@@ -49,7 +50,10 @@
 - **低延迟不做成默认自动切换**：`延迟优选` 和 `地区-*` 默认都不选，避免复现“测速中途换 IP”；需要时手动选。
 - **默认不做自动故障转移**：`select` 组不会因为节点失效自动切换，所以短暂抖动、订阅重置、健康检查误判都不会改变出口 IP。节点真的挂了需要手动在 `节点选择` 里换节点；这是“IP 稳定优先”的取舍。
 - **故障转移是可选项，不是默认**：`ENABLE_FAILOVER=true` 后才有 `故障转移`（`fallback`）。它按声明顺序取第一个可用节点，不比较延迟；对瞬时故障会立即切换，回切要等下一个健康检查周期，切换和恢复都会改变出口 IP。固定 IP 业务不要开启。
-- **地区组只作为手动选项**：地区组只放进 `节点选择`；所有域名规则直接指向 `节点选择`，不再为 AI/流媒体/社交/下载分别建组。否则各业务可以选不同地区，重新出现多出口。地区组只为有内联节点命中的地区生成；provider-only 订阅在脚本阶段拿不到节点名，不强行生成具体地区组。
+- **只给 AI 建独立组**：`AI` 是 `select`，默认第一项是全局出口，所以默认仍是单出口；手动切到 `地区-美国` 或 `DIRECT` 时，AI 流量单独出口。流媒体/社交/下载不建组，仍走全局出口。地区组只放进 `节点选择` 和 `AI`；provider-only 订阅在脚本阶段拿不到节点名，不强行生成具体地区组。
+- **微信/QQ 域名直连**：`weixin.qq.com`、`qq.com`、`gtimg.cn` 等放在 WebRTC 端口规则之前直连，减少国产语音/视频被代理 UDP 影响；纯 IP/UDP 媒体流仍需把 `WebRTC` 组手动切到 `DIRECT`。
+- **NTP 默认失败关闭**：只放行已知 NTP 域名直连，默认不再放行 `DST-PORT,123`；需要硬编码 IP 对时时再打开 `ALLOW_NTP_PORT_DIRECT`。
+- **DNS 防泄漏不变**：AI/业务分组只改变流量目标，不改变 DNS 解析路径；国外 DoH 仍走 Cloudflare，CN 走国内 DoH，private 走 system，`fallback=[]`。
 - **欧洲是聚合组**：`地区-欧洲` 覆盖英国、德国、法国、荷兰等欧洲节点，会与 `地区-英国` / `地区-德国` 重叠。具体国家组仍按“一个节点只归一个地区”分类，欧洲组只做额外聚合，不参与该分类；只命中欧洲的节点不会重复进入 `地区-其他`。
 - **图标是客户端行为**：脚本只写 `icon` URL，FlClash 负责下载 Qure 图片；CDN 被墙、离线或图片 404 时只是不显示图标，不影响配置加载、规则和 DNS。生产环境可把 `ICON_BASE` 换成 `testingcf.jsdelivr.net` / `fastly.jsdelivr.net` / `gcore.jsdelivr.net`，或固定到某个 commit。
 
@@ -105,16 +109,17 @@
 │   ├── 欧洲（聚合组，覆盖全部欧洲节点，可与英国/德国组重叠）
 │   └── 其他（未命中具体地区且不属于欧洲的节点）
 ├── 延迟优选（url-test，可选；lazy，只有选中才测速；排在地区组之后）
-├── WebRTC（select，节点选择 / REJECT-DROP）
+├── AI（select；节点选择 / 地区-美国 / DIRECT；默认第一项是全局出口）
+├── WebRTC（select；节点选择 / DIRECT / REJECT-DROP）
 ├── 语音通话（select，DIRECT / 节点选择）
 └── 漏网之鱼（select，节点选择 / DIRECT）
 ```
 
-组列表顺序固定为：`节点选择` → 地区组（具体 → 欧洲 → 其他）→ `延迟优选` → `WebRTC` → `语音通话` → `漏网之鱼`。`节点选择` 的成员顺序是：真实节点 → 地区组 → `延迟优选`；第一项始终是第一个真实节点，它是手动选择的默认值，不会周期性自动换节点。
+组列表顺序固定为：`节点选择` → 地区组（具体 → 欧洲 → 其他）→ `延迟优选` → `AI` → `WebRTC` → `语音通话` → `漏网之鱼`。`节点选择` 的成员顺序是：真实节点 → 地区组 → `延迟优选`；第一项始终是第一个真实节点，它是手动选择的默认值，不会周期性自动换节点。
 
-开启 `ENABLE_FAILOVER=true` 后，会在 `节点选择` 之后插入 `故障转移`（`fallback`），成员顺序是 `节点选择` → 真实节点 → provider；规则和兜底/WebRTC/语音组改为指向 `故障转移`。默认关闭。
+开启 `ENABLE_FAILOVER=true` 后，会在 `节点选择` 之后插入 `故障转移`（`fallback`），成员顺序是 `节点选择` → 真实节点 → provider；规则和兜底/WebRTC/语音组改为指向 `故障转移`，`AI` 组第一项也变为 `故障转移`。默认关闭。
 
-AI/流媒体/社交/下载的域名规则直接指向 `节点选择`，不再生成四个只含单一成员的 `select` 组；`DIRECT` 直接作为规则与 `语音通话`/`漏网之鱼` 的成员，不再生成额外的直连别名组。
+AI 分类的域名规则指向 `AI` 组；流媒体/社交/下载仍直接指向全局出口。`AI` 组默认第一项是全局出口，所以保持单出口；只有手动切到 `地区-美国` 或 `DIRECT` 时才会出现第二个出口。`DIRECT` 直接作为规则与 `语音通话`/`漏网之鱼` 的成员，不再生成额外的直连别名组。
 
 所有 `select` / `url-test` / `fallback` 组都带 `empty-fallback: REJECT`。mihomo 在组没有可用成员时默认回退 `COMPATIBLE`（等同直连），provider 拉取失败时会导致真实 IP 裸奔；本版改为失败关闭：宁可短暂断网，也不回退直连。refresh provider 的瞬间如果组为空，可能出现几秒拒绝，这是预期行为。
 
@@ -139,15 +144,17 @@ AI/流媒体/社交/下载的域名规则直接指向 `节点选择`，不再生
 
 ### 4.1 怎么换节点
 
-- **换全局出口**：打开 `节点选择`，选一个节点。AI、流媒体、社交、下载、兜底都跟随这个选择。
+- **换全局出口**：打开 `节点选择`，选一个节点。流媒体、社交、下载、兜底都跟随；`AI` 组默认第一项也是全局出口，所以默认同样跟随。
 - **默认不会自动切换**：节点挂了、订阅重置、健康检查误判都不会改变出口 IP；需要手动在 `节点选择` 里换节点。这是 IP 稳定优先的默认行为。
 - **想要最低延迟**：在 `节点选择` 里选 `延迟优选`。它只比较延迟，节点波动时可能换 IP；需要固定 IP 的 AI/银行业务不要选。
-- **想按地区自动选**：在 `节点选择` 里选 `地区-香港` 等地区组。所有域名规则都跟着 `节点选择` 走，同一时刻仍只有一个出口。地区组内部是 `url-test`，会在该地区节点间自动换节点，需要固定 IP 时不要选。
+- **想按地区自动选**：在 `节点选择` 里选 `地区-香港` 等地区组。除 `AI` 组另行选择外，其他域名规则都跟着 `节点选择` 走；AI 保持默认时同一时刻仍只有一个出口。地区组内部是 `url-test`，会在该地区节点间自动换节点，需要固定 IP 时不要选。
 - **地区组会随订阅变化**：更新订阅后某地区没有节点了，该地区组会消失；已保存的选择会回退到 `节点选择` 的第一个节点。
 - **未识别地区的节点**：`RUS`、`Cache`、`plus`、`CN2 GIA` 等会进入 `地区-其他`；provider-only 时其他组可能为空，`empty-fallback: REJECT` 会拒绝，不会回退直连。
 - **慢节点显示超时/被隐藏**：脚本的自动组健康检查超时已放宽到 `PROBE_TIMEOUT = 5000`（5 秒），500ms 节点不会被脚本的 `url-test` 排除。FlClash 列表里的“隐藏超时节点”是应用层显示筛选（代理页 → 更多 → 设置 → 筛选）；如果 500ms 节点被隐藏，先关掉这个开关，或在 FlClash 0.9.2+ 的设置里调大延迟测试超时。脚本不能改应用层显示阈值。
-- **不要试图给不同业务分叉**：所有域名规则直接指向 `节点选择`，设计上不允许 AI 走香港、流媒体走美国。要分叉只能改脚本，代价是多出口。
-- **WebRTC 需要通话**：`WebRTC` 默认跟随 `节点选择`；需要硬阻断时切到 `REJECT-DROP`。节点必须支持 UDP。
+- **AI 单独走美国**：打开 `AI` 组，选 `地区-美国`。AI 域名会走美国，其他业务仍走 `节点选择`；此时是**多出口**，不是单出口。AI 组选回 `节点选择` 就恢复单出口。选 `DIRECT` 则 AI 直连。
+- **AI 组没有 `地区-美国`**：说明订阅里没有可识别的美国内联节点，AI 组只有 `节点选择` 和 `DIRECT`。provider-only 订阅在脚本阶段拿不到节点名，也不会生成美国组。
+- **AI 组是 select，不自动切**：`地区-美国` 本身是 `url-test`，选中它后会在美国节点间自动换 IP；需要固定美国 IP 时后续可加固定节点子组，当前先按地区组处理。
+- **WebRTC / 微信语音**：`WebRTC` 默认跟随 `节点选择`；微信/QQ 域名已经在端口规则之前直连。如果语音仍打不通，把 `WebRTC` 切到 `DIRECT`；需要硬阻断时切到 `REJECT-DROP`。`语音通话` 组是 ePDG/VoWiFi（UDP 500/4500），不是微信/QQ。
 - **让未命中流量直连**：把 `漏网之鱼` 切到 `DIRECT`；AI/流媒体等已命中的域名不受影响。国外 DoH 端点有独立规则，仍指向 `节点选择`，不会因为切到直连而断开。
 - **固定 IP / 自动切换的取舍**：默认不自动切换；但如果手动选了 `延迟优选` / `地区-*`，这些组内部仍会按延迟自动换节点，需要严格固定 IP 时选手动单节点。
 - **如何开启自动故障转移**：把脚本常量 `ENABLE_FAILOVER` 改为 `true`，重新保存并刷新订阅。规则和兜底/WebRTC/语音组会改为指向 `故障转移`。注意：fallback 对瞬时故障会立即切换，回切要等下一个 300s 健康检查；订阅重置时嵌套组的健康数据尚未就绪，也可能先跳到第一个真实节点。IP 稳定优先时不要开启。
@@ -161,23 +168,26 @@ AI/流媒体/社交/下载的域名规则直接指向 `节点选择`，不再生
 规则从脚本内联生成，顺序固定：
 
 1. DNS 端点：`1.1.1.1` / `1.0.0.1 → 节点选择`；`223.5.5.5` / `1.12.12.12` / `119.29.29.29 → DIRECT`
-2. 国产 ROM 已知 NTP 域名（`time.oplus.com`、`time.miui.com`、`time.huawei.com`、`ntp.aliyun.com` 等）→ `DIRECT`
-3. `DST-PORT,3478/3479/5349/19302-19309 → WebRTC`
-4. 精确 STUN 域名（`stun.l.google.com` 等）→ `WebRTC`
-5. 业务域名后缀 → `节点选择`（不再按 AI/流媒体/社交/下载分组）
-6. `GEOSITE,google → 节点选择`
-7. 私有域名后缀、`GEOSITE,private`、私有 IPv4/IPv6 CIDR → `DIRECT`
-8. `.cn` / `.中国` 后缀 → `DIRECT`
-9. `GEOSITE,geolocation-!cn → 节点选择`
-10. `GEOSITE,cn → DIRECT`
-11. `GEOIP,CN → DIRECT,no-resolve`
-12. `MATCH,漏网之鱼`
+2. 国产 ROM 已知 NTP 域名（`time.oplus.com`、`time.miui.com`、`time.huawei.com`、`ntp.aliyun.com` 等）→ `DIRECT`；默认不放行 `DST-PORT,123`
+3. 微信/QQ/企业微信域名（`weixin.qq.com`、`qq.com`、`gtimg.cn` 等）→ `DIRECT`
+4. `DST-PORT,3478/3479/5349/19302-19309 → WebRTC`
+5. 精确 STUN 域名（`stun.l.google.com` 等）→ `WebRTC`
+6. AI 分类域名 → `AI`；流媒体/社交/下载分类 → `节点选择`
+7. `GEOSITE,google → 节点选择`
+8. 私有域名后缀、`GEOSITE,private`、私有 IPv4/IPv6 CIDR → `DIRECT`
+9. `.cn` / `.中国` 后缀 → `DIRECT`
+10. `GEOSITE,geolocation-!cn → 节点选择`
+11. `GEOSITE,cn → DIRECT`
+12. `GEOIP,CN → DIRECT,no-resolve`
+13. `MATCH,漏网之鱼`
 
 关键点：
 
-- 所有“走代理”的规则目标统一是真正出口：默认 `节点选择`；开启 `ENABLE_FAILOVER=true` 后自动改为 `故障转移`，规则顺序不变。
-- DNS 端点规则放在最前，保证用户把 `漏网之鱼` 切直连时，国外 DoH 仍然走代理，不会 DNS 失败或回退。
-- NTP 规则只放行国产 ROM 已知时间服务器，不放行境外 NTP 或任意 `DST-PORT,123`；NTP 是明文协议，这里的目标是保证系统时间正确，避免 TLS 证书校验失败，而不是把时间查询也送进代理。
+- 普通业务/兜底/WebRTC/语音的“走代理”目标默认是 `节点选择`；开启 `ENABLE_FAILOVER=true` 后改为 `故障转移`。`AI` 分类是唯一例外，指向 `AI` 组。
+- `AI` 组默认第一项是全局出口，所以单出口不变；只有手动把 `AI` 切到 `地区-美国`/`DIRECT` 时，AI 才单独出口。
+- 微信/QQ 域名规则放在 WebRTC 端口规则之前，避免国产语音的域名连接被 `DST-PORT,3478` 等规则送进代理；纯 IP/UDP 媒体流仍需手动切 `WebRTC` 到 `DIRECT`。
+- DNS 端点规则放在最前，保证用户把 `漏网之鱼` 切直连时，国外 DoH 仍然走代理，不会 DNS 失败或回退；AI/业务分组不改变 DNS 解析路径。
+- NTP 规则只放行国产 ROM 已知时间服务器，默认不放行任意 `DST-PORT,123`；NTP 是明文协议，这里的目标是保证系统时间正确，避免 TLS 证书校验失败，而不是把时间查询也送进代理。`ALLOW_NTP_PORT_DIRECT=true` 可恢复端口兜底。
 - `GEOSITE,google` 放在 `.cn` / `GEOSITE,cn` / `GEOIP,CN` 之前，避免 Play 商店和 Google 服务被误判直连；这是国行 ColorOS 上 Play 下载卡“等待中”的常见原因。
 - `geolocation-!cn` 放在 `GEOSITE,cn` / `GEOIP,CN` 之前，避免“境外域名解析到国内 CDN”被误判直连。
 - `.cn` 后缀在 `geolocation-!cn` 之前直连，减少国内域名的规则匹配和代理绕路；业务域名规则仍在它之前。
@@ -225,7 +235,7 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 ### 7.1 单出口
 
 1. 在 `节点选择` 手动选一个具体节点（不要选 `延迟优选`，否则测速中途可能换 IP）。
-2. 确认 `节点选择` 是唯一出口（默认没有 `故障转移`）；所有代理域名规则的目标都是 `节点选择`，直连规则目标是 `DIRECT`。
+2. 确认 `节点选择` 是全局出口（默认没有 `故障转移`）；`AI` 组默认第一项也是 `节点选择`，所以 AI 规则虽然指向 `AI`，实际仍是同一个出口；直连规则目标是 `DIRECT`。
 3. 分别访问：
    - `https://api.ipify.org`
    - `https://ipinfo.io/json`
@@ -264,11 +274,11 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 **Q2：有没有自动选择 / 故障转移 / 地区组？**
 
-默认没有自动故障转移：`节点选择`（`select`）就是唯一出口，手动选中的节点一直使用，IP 稳定。`延迟优选` 是全节点测速，`地区-*` 按名称识别地区，另有一个覆盖全欧洲的 `地区-欧洲` 聚合组和一个兜底的 `地区-其他`。这些自动组仍是可选项；主动选 `url-test` 组后，测速波动可能换节点、换出口 IP；需要固定 IP 时选手动节点。需要自动故障转移时把 `ENABLE_FAILOVER` 改为 `true`，才会生成 `故障转移`（`fallback`）；它会对瞬时故障立即切换，回切要等下一个 300s 健康检查。
+默认没有自动故障转移：`节点选择`（`select`）就是唯一出口，手动选中的节点一直使用，IP 稳定。`AI` 是唯一的业务分组，默认第一项也是全局出口，所以默认仍是单出口；手动切到 `地区-美国`/`DIRECT` 时 AI 才单独出口。`延迟优选` 是全节点测速，`地区-*` 按名称识别地区，另有一个覆盖全欧洲的 `地区-欧洲` 聚合组和一个兜底的 `地区-其他`。这些自动组仍是可选项；主动选 `url-test` 组后，测速波动可能换节点、换出口 IP；需要固定 IP 时选手动节点。需要自动故障转移时把 `ENABLE_FAILOVER` 改为 `true`，才会生成 `故障转移`（`fallback`）；它会对瞬时故障立即切换，回切要等下一个 300s 健康检查。
 
 **Q3：`WebRTC` 默认走代理还是阻断？**
 
-默认成员是 `[节点选择, REJECT-DROP]`，即跟随主出口，避免浏览器通话、在线面试、部分注册验证静默失败。需要硬阻断 STUN/TURN 时，在 `WebRTC` 里切到 `REJECT-DROP`；要通话时保持在 `节点选择`，并确保节点支持 UDP。
+默认成员是 `[节点选择, DIRECT, REJECT-DROP]`，即跟随主出口，避免浏览器通话、在线面试、部分注册验证静默失败。需要硬阻断 STUN/TURN 时切到 `REJECT-DROP`；国产 App 语音打不通时切到 `DIRECT`；要浏览器通话时保持在 `节点选择`，并确保节点支持 UDP。微信/QQ/企业微信的域名连接已经在 WebRTC 端口规则之前直连。
 
 **Q4：为什么 DNS 失败时不能上网？**
 
@@ -296,7 +306,7 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 **Q10：想给不同业务分配不同节点怎么办？**
 
-本版故意不支持，以保证单出口。所有域名规则直接指向 `节点选择`，没有按业务划分的组；需要多出口时，修改 `buildRules()`/`buildGroups()`，为特定域名创建独立目标，但这会重新引入多出口风险。
+本版只给 `AI` 一个独立业务组，其余域名规则直接指向全局出口；AI 组默认也跟随全局出口，只有手动切到 `地区-美国`/`DIRECT` 时才分叉。需要更多业务分叉时，修改 `buildRules()`/`buildGroups()`，但这会进一步增加多出口。
 
 **Q11：500ms 的节点显示超时或被隐藏，脚本能放宽吗？**
 
@@ -350,6 +360,26 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 另一种独立情况：如果图钉固定在某个原始节点上，fallback 会优先用那个节点；该节点挂掉后，mihomo 会清掉 preferred 并继续向后扫，当前这次不会回头再看 `节点选择`，下一次拨号才会重新从头判断。
 
+**Q22：`AI` 组选 `节点选择` 时还是单出口吗？**
+
+是。`AI` 是 `select`，默认第一项就是 `节点选择`（开启故障转移时是 `故障转移`）；只要 AI 组保持这一项，AI 域名和其他业务走同一个出口，仍是单出口。只有把 AI 组切到 `地区-美国` 或 `DIRECT` 时，AI 才会单独出口。
+
+**Q23：AI 组选 `地区-美国` 后 IP 还会变吗？**
+
+会。`AI` 组本身是 `select`，不会自动换；但成员 `地区-美国` 是 `url-test`，选中它后会在美国节点间按延迟换 IP。需要固定美国 IP 时，后续可以加一个固定的美国节点子组；当前先按地区组处理。
+
+**Q24：微信/QQ 语音走哪里？**
+
+微信/QQ/企业微信的域名连接在 WebRTC 端口规则之前直连；纯 IP/UDP 的媒体流不会命中域名规则，如果语音仍不通，把 `WebRTC` 组切到 `DIRECT`。`语音通话` 组是 ePDG/VoWiFi（UDP 500/4500、3gppnetwork.org），不是微信/QQ。
+
+**Q25：为什么默认不再放行 UDP 123？**
+
+`DST-PORT,123,DIRECT` 会让任何 App 借 UDP 123 绕过代理泄漏真实 IP。v2.3.0 默认关闭，只保留已知 NTP 域名直连；如果设备用硬编码 IP 对时导致时间漂移，把 `ALLOW_NTP_PORT_DIRECT` 改为 `true`。
+
+**Q26：能在 sniffer 里加 Session ID 防追踪吗？**
+
+不能。mihomo 的 `sniffer` 没有 session-id/session 字段，只支持 `enable`、`force-dns-mapping`、`parse-pure-ip`、`override-destination`、`sniff`、`force-domain`、`skip-domain`、`skip-src-address`、`skip-dst-address`。写随机值会被忽略或触发未知字段；它也不会改变浏览器/TLS/HTTP 指纹。防指纹应在浏览器层处理。
+
 ## 9. 配置项
 
 | 常量 | 默认 | 说明 |
@@ -359,7 +389,11 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 | `DNS_DOMESTIC_PLAIN` | 223.5.5.5 / 119.29.29.29 | bootstrap DNS |
 | `DEFAULT_FAKE_IP_RANGE` | `198.18.0.1/16` | 安全 fake-ip 段 |
 | `WEBRTC_PORTS` | 3478/3479/5349/19302-19309 | 送入 `WebRTC` |
+| `WECHAT_DIRECT_DOMAINS` | 微信/QQ/企业微信域名 | 放在 WebRTC 端口规则之前直连 |
+| `ALLOW_NTP_PORT_DIRECT` | `false` | 是否放行任意 `DST-PORT,123` 直连；默认关闭以避免 UDP 123 绕过代理 |
 | `AUTO` | `延迟优选` | 可选 `url-test` 组名 |
+| `AI` | `AI` | 可选 `select` 业务组；成员为 全局出口 / 地区-美国 / DIRECT |
+| `ENABLE_AI_GROUP` | `true` | 改为 `false` 不生成 AI 组，AI 域名回到全局出口 |
 | `FAILOVER` | `故障转移` | 可选 `fallback` 出口组；仅在 `ENABLE_FAILOVER=true` 时生成 |
 | `ENABLE_FAILOVER` | `false` | 默认关闭，优先保证 IP 稳定；改为 `true` 才启用自动故障转移 |
 | `FAILOVER_INTERVAL` | `300` | 启用故障转移时的健康检查间隔（秒）；回切也受它限制 |
@@ -384,6 +418,10 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 - 默认没有故障转移后台探测：`节点选择` 是 `select`，不自动健康检查；只有你主动选 `延迟优选` / `地区-*` 时才按需测速。开启 `ENABLE_FAILOVER=true` 后，`故障转移` 在使用时每个 `FAILOVER_INTERVAL` 检查一次成员（内联节点 + provider 节点），节点多时会增加后台请求，介意耗电可把间隔调到 600。
 - 健康检查使用 `expected-status: '*'`，与 FlClash 的延迟测试（任何 HTTP 状态都算成功）一致。如果写死 `204`，返回 200/301/403 的节点会在 FlClash 显示成功、却被组健康检查判死；开启故障转移时会表现为“UI 显示节点选择正常，但 fallback 切到别的节点且不回切”。连接失败/超时仍然判死。
 - `延迟优选` 和 `地区-*` 仍是 `lazy`，只有选中时才测速，减少后台唤醒和电量消耗。
+- `AI` 是 `select`，不产生后台测速；默认第一项是全局出口，所以默认仍是单出口。只有手动切到 `地区-美国`（url-test）时，AI 才会自动换 IP。
+- 微信/QQ 域名直连规则只增加少量 `DOMAIN-SUFFIX` 匹配；没有额外 DNS 或网络请求。
+- 默认关闭 `DST-PORT,123` 全量直连，避免任意 App 借 UDP 123 绕过代理；已知 NTP 域名仍直连。
+- DNS 防泄漏不因 AI/业务分组改变：AI 组只改流量目标，不改变 `nameserver-policy`、`fallback=[]` 或 DoH 路径。
 - 地区组只为有内联节点命中的地区创建，最多 12 个（10 个具体地区 + 欧洲聚合 + 其他）；不会出现空 `url-test` 组导致内核加载失败。其他组在 provider-only 下可能没有可用成员，由 `empty-fallback: REJECT` 兜住。
 - 图标只写 URL，不产生脚本侧网络请求；FlClash 客户端按 `icon` 拉取，CDN 不可达时不影响加载。
 - 开启 `unified-delay`、`tcp-concurrent`、`keep-alive`、`profile.store-selected/store-fake-ip`、`dns.cache-algorithm=arc`、`dns.cache-max-size>=4096`，减少握手、重连和重复解析。
@@ -409,14 +447,17 @@ node flclash-extend.test.js
 # 期望：ALL_RUNTIME_TESTS_PASS
 ```
 
-当前 19 个测试覆盖：
+当前 20 个测试覆盖：
 
 - 默认手动单出口：`节点选择` 是真正出口，没有 `故障转移`
 - 可选的 `故障转移`（`fallback`）成员顺序、健康检查参数、无 `tolerance`
-- 所有组带 Qure `icon`，`节点选择` / `地区-其他` / 地区组映射正确
+- `AI` 组默认跟随全局出口；有/无 `地区-美国` 的成员顺序；`ENABLE_AI_GROUP=false` 回到单出口
+- WebRTC 包含 `DIRECT` 成员；微信/QQ 直连规则位于 WebRTC 端口规则之前
+- `ALLOW_NTP_PORT_DIRECT=false` 默认不放行 `DST-PORT,123`，opt-in 时恢复
+- 所有组带 Qure `icon`，`节点选择` / `AI` / `地区-其他` / 地区组映射正确
 - `地区-其他` 内联语义（`RUS/Cache/plus` 进入，法国留在欧洲）、provider `exclude-filter`、无空组
 - 全量替换旧组/旧规则/旧规则集
-- 单出口组结构（域名规则和兜底/WebRTC/语音组只跟随 `节点选择`）与可选 `延迟优选`
+- 单出口组结构（AI 以外的域名规则和兜底/WebRTC/语音组只跟随 `节点选择`）与可选 `延迟优选`
 - `url-test` 健康检查超时为 5000ms
 - 所有 `select` / `url-test` / `fallback` 组 `empty-fallback: REJECT`，provider 失败不回退直连
 - 国产 ROM NTP 直连规则与 `fake-ip-filter`
