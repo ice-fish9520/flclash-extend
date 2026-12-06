@@ -1,7 +1,7 @@
 # FlClash 扩展脚本使用文档
 
-> 对象：`flclash-extend-v2.1.0.js`（2068 行，69,124 字节）
-> SHA-256：`5a46a74753a5ca89f244762a1926c7fd0bbb8efb32e4960e62c948f14162f2ee`
+> 对象：`flclash-extend-v2.1.0.js`（2075 行，69,846 字节）
+> SHA-256：`6d3df01510af1e1470758de3c3cb1e85ad20fbf3e2696c1e41cb9fedc2352ecc`
 > 适用：FlClash 0.9.x + mihomo 内核；Android / Windows / macOS / Linux
 > 验证基线：国行 OPPO Reno / ColorOS，单脚本
 
@@ -335,6 +335,12 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 把脚本常量 `ENABLE_FAILOVER` 改为 `false`，重新保存并刷新订阅。规则和兜底/WebRTC/语音组会回到只指向 `FL-节点选择` 的 v2.0.1 结构；图标和其他组仍保留。
 
+**Q21：FlClash 显示 `FL-节点选择` 有延迟，但 `FL-故障转移` 用了别的节点且不回切？**
+
+先确认脚本已更新到 v2.1.0 之后包含 `HEALTH_CHECK_EXPECTED_STATUS = '*'` 的版本。旧逻辑要求健康检查返回 204，而 FlClash 的延迟测试接受任意 HTTP 状态；节点返回 200/301/403 时会出现“UI 成功、内核判死”，日本组所有节点被标死 → `FL-节点选择` 不健康 → fallback 用第一个可用真实节点，恢复后也不回切。
+
+另外看 `FL-故障转移` 成员上的蓝色图钉：这是 FlClash 的 “preferred” 固定成员，不是脚本的选择。点一次成员会固定它，再点同一成员才会取消。如果图钉固定在某个原始节点上，fallback 会优先用它，即使 `FL-节点选择` 健康；需要回到 `FL-节点选择` 时把图钉取消。脚本无法清除 FlClash 自己保存的 preferred 状态。
+
 ## 9. 配置项
 
 | 常量 | 默认 | 说明 |
@@ -350,6 +356,7 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 | `FAILOVER_INTERVAL` | `300` | 故障转移健康检查间隔（秒） |
 | `FAILOVER_MAX_FAILED` | `3` | 连续连接失败次数，达到后强制复检 |
 | `HEALTH_CHECK_URL` | `https://www.gstatic.com/generate_204` | 组/故障转移健康检查地址 |
+| `HEALTH_CHECK_EXPECTED_STATUS` | `*` | 健康检查接受任意 HTTP 响应，与 FlClash 延迟测试一致；写死 `204` 会把返回 200/301 的可用节点误判为死 |
 | `OTHER_REGION` | `FL-地区-其他` | 未分类节点的兜底地区组 |
 | `ICON_BASE` | jsDelivr Qure Color | 组图标 URL 前缀；可换镜像 |
 | `ICONS_ENABLED` | `true` | 改为 `false` 不写 `icon` 字段 |
@@ -366,6 +373,7 @@ Google Public DNS 会向权威 DNS 发送 ECS。检测站看到的是解析器�
 
 - 800 节点 + 3000 条旧规则的基准约 **3.6 ms/次**（含地区名称扫描、图标和 `exclude-filter` 构造）；本版新规则约 420 条，实际加载仍远快于一次 DNS/握手。
 - `FL-故障转移` 是默认出口，`lazy` 只表示“未被使用时不再测”；它在使用时仍会每个 `FAILOVER_INTERVAL` 检查一次成员（内联节点 + provider 节点）。节点很多时会增加后台请求，介意耗电可把 `FAILOVER_INTERVAL` 调到 600。
+- 健康检查使用 `expected-status: '*'`，与 FlClash 的延迟测试（任何 HTTP 状态都算成功）一致。如果写死 `204`，返回 200/301/403 的节点会在 FlClash 显示成功、却被 fallback 判死，表现为“UI 显示节点选择正常，但故障转移切到别的节点且不回切”。连接失败/超时仍然判死。
 - `FL-延迟优选` 和 `FL-地区-*` 仍是 `lazy`，只有选中时才测速，减少后台唤醒和电量消耗。
 - 地区组只为有内联节点命中的地区创建，最多 12 个（10 个具体地区 + 欧洲聚合 + 其他）；不会出现空 `url-test` 组导致内核加载失败。其他组在 provider-only 下可能没有可用成员，由 `empty-fallback: REJECT` 兜住。
 - 图标只写 URL，不产生脚本侧网络请求；FlClash 客户端按 `icon` 拉取，CDN 不可达时不影响加载。

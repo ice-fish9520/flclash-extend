@@ -201,7 +201,11 @@ function assertRuleTargetsValid(out) {
   assert.strictEqual(failover.interval, 300);
   assert.strictEqual(failover.timeout, 5000);
   assert.strictEqual(failover['max-failed-times'], 3);
-  assert.strictEqual(failover['expected-status'], 204);
+  assert.strictEqual(
+    failover['expected-status'],
+    '*',
+    'health check must accept any HTTP status, same as FlClash delay test',
+  );
   assert.strictEqual(failover.lazy, true);
   assert.strictEqual(failover['empty-fallback'], 'REJECT');
   assert.strictEqual(failover.icon, ICON_BASE + 'Available.png');

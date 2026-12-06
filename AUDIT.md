@@ -1,7 +1,7 @@
 # FlClash 扩展脚本安全与可用性审计
 
-> 审计对象：`flclash-extend-v2.1.0.js`（2068 行，69,124 字节）
-> SHA-256：`5a46a74753a5ca89f244762a1926c7fd0bbb8efb32e4960e62c948f14162f2ee`
+> 审计对象：`flclash-extend-v2.1.0.js`（2075 行，69,846 字节）
+> SHA-256：`6d3df01510af1e1470758de3c3cb1e85ad20fbf3e2696c1e41cb9fedc2352ecc`
 > 审计日期：2026-11-18
 > 审计视角：安全审计员 + 网络工程师
 > 目标环境：FlClash 0.9.x / mihomo；国行 OPPO Reno / ColorOS
@@ -76,6 +76,13 @@
 
 - mihomo `parser.go` 的 `addTestUrlToProviders()` 会把组的 `url`/`expected-status`/`interval`/`filter` 注册到 `use` provider；脚本不重写 provider `health-check`。
 - 残余：订阅显式关闭 provider 健康检查时，故障转移能力变弱；脚本不强行覆盖用户配置。
+
+#### SEC-18 健康检查状态码与 FlClash 不一致（v2.1.0 修复）
+
+- 现象：FlClash 延迟测试显示 `FL-节点选择` 115ms，但 `FL-故障转移` 仍使用香港01；即使 `FL-节点选择` 恢复也不回切。
+- 根因：FlClash `core/delay.go` 的 `handleTestDelay` 使用 `anyDelayTestStatus`，任何 HTTP 状态都算成功；脚本的组健康检查固定 `expected-status: 204`。节点返回 200/301/403 时，FlClash UI 成功、mihomo 健康检查失败；日本组所有节点被标死 → `FL-节点选择` 不健康 → fallback 使用第一个真实节点。FlClash 自己的 preferred/pin 状态还会保留在 UI 上，造成“节点选择明明成功”的错觉。
+- 修复：`HEALTH_CHECK_EXPECTED_STATUS = '*'`，与 FlClash 对齐；连接失败/超时仍然判死。
+- 残余：接受任意状态意味着返回错误页的节点也会被视为可达；需要严格 204 时可把常量改回 `'204'`，但要接受与 FlClash UI 不一致的误判。
 
 **测试：** 18 个 Node 自测全部通过；新增 fallback 结构、图标、其他组、provider-only 其他断言。
 
@@ -291,7 +298,7 @@ Cloudflare 明确不发送 ECS；两个地址是同一 Anycast 服务的互备�
 默认出口是 `FL-故障转移`（`fallback`），第一成员是 `FL-节点选择`：
 
 - 手动节点健康时固定使用，挂了按真实节点顺序切到第一个可用，恢复后切回；
-- `url` gstatic 204、`interval: 300`、`timeout: 5000`、`max-failed-times: 3`、`lazy: true`；
+- `url` gstatic、`expected-status: *`、`interval: 300`、`timeout: 5000`、`max-failed-times: 3`、`lazy: true`；
 - 另提供 `FL-延迟优选` 和 `FL-地区-*`（`url-test`，`lazy: true`），只有主动选中才测速；
 - 地区组只在该地区内测速；具体约束和误判风险见 SEC-10；
 - 切换/恢复会换 IP，需要固定 IP 的 AI 业务不要依赖自动切换。

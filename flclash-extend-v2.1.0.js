@@ -9,6 +9,8 @@
  *   - 新增 FL-地区-其他：未命中具体地区且未命中欧洲聚合的节点统一归入；
  *     provider 节点通过 exclude-filter 排除已知地区词和信息节点关键词；
  *   - 所有策略组支持 Qure 彩色图标（icon 字段由 FlClash 客户端拉取，脚本不联网）；
+ *   - 组健康检查改用 expected-status: *，与 FlClash 延迟测试（任何 HTTP 状态
+ *     都算成功）一致，避免返回 200/301 的可用节点被误判为死、导致不回切；
  *   - 移除四个只含单一成员的 AI/流媒体/社交/下载组和 FL-直连 别名组，
  *     业务规则直接指向 FL-故障转移，直连规则直接指向 DIRECT；
  *   - 新增 ENABLE_FAILOVER / ICONS_ENABLED 开关，可回到 v2.0.1 的路由结构。
@@ -92,6 +94,11 @@ const OTHER_REGION = PREFIX + '地区-其他';
 const FAILOVER_INTERVAL = 300;
 const FAILOVER_MAX_FAILED = 3;
 const HEALTH_CHECK_URL = 'https://www.gstatic.com/generate_204';
+// FlClash 的 UI 延迟测试使用 anyDelayTestStatus（任何 HTTP 状态都算成功），
+// 而 mihomo 的组健康检查默认也是 *。写死 204 会让“返回 200/301/403 的可用
+// 节点”在 FlClash 显示成功、却被 fallback 判死，造成错误切换且无法回切。
+// 这里保持与 FlClash 一致；需要严格状态码时再改成 '204'。
+const HEALTH_CHECK_EXPECTED_STATUS = '*';
 
 // 组图标由 FlClash 客户端下载；脚本只写 URL，不发起网络请求。
 // CDN 不可达/离线时只是不显示图标，不影响配置加载。
@@ -1240,7 +1247,7 @@ function makeFailoverGroup(nodeNames, providerNames) {
     interval: FAILOVER_INTERVAL,
     timeout: PROBE_TIMEOUT,
     'max-failed-times': FAILOVER_MAX_FAILED,
-    'expected-status': 204,
+    'expected-status': HEALTH_CHECK_EXPECTED_STATUS,
     lazy: true,
     // 第一成员是手动选择器；后面的真实节点是故障备选。
     // fallback 不支持 tolerance，这里不要写。
@@ -1264,7 +1271,7 @@ function makeRegionGroup(matcher, members, providerNames) {
     tolerance: 50,
     timeout: PROBE_TIMEOUT,
     'max-failed-times': 3,
-    'expected-status': 204,
+    'expected-status': HEALTH_CHECK_EXPECTED_STATUS,
     lazy: true,
     proxies: members.slice(),
     'empty-fallback': 'REJECT',
@@ -1342,7 +1349,7 @@ function makeOtherGroup(members, providerNames) {
     tolerance: 50,
     timeout: PROBE_TIMEOUT,
     'max-failed-times': 3,
-    'expected-status': 204,
+    'expected-status': HEALTH_CHECK_EXPECTED_STATUS,
     lazy: true,
     proxies: members.slice(),
     'empty-fallback': 'REJECT',
@@ -1371,7 +1378,7 @@ function makeAutoGroup(nodeNames, providerNames) {
     tolerance: 50,
     timeout: PROBE_TIMEOUT,
     'max-failed-times': 3,
-    'expected-status': 204,
+    'expected-status': HEALTH_CHECK_EXPECTED_STATUS,
     lazy: true,
     proxies: nodeNames.slice(),
     'empty-fallback': 'REJECT',
