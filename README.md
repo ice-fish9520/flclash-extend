@@ -9,16 +9,16 @@ FlClash 0.9.x / mihomo 扩展脚本：全量替换策略组与规则，默认手
 
 FlClash → 配置 → 扩展脚本 → 新建脚本 → 右侧菜单 → URL，填入下面任意一个地址，然后点“同步”：
 
-推荐 raw 固定地址（无重定向，最直接）：
-
-```text
-https://raw.githubusercontent.com/ice-fish9520/flclash-extend/main/flclash-extend.js
-```
-
-国内网络可优先试 jsDelivr 镜像：
+国内网络优先试 jsDelivr 镜像（CDN，通常比 GitHub 直连稳定）：
 
 ```text
 https://cdn.jsdelivr.net/gh/ice-fish9520/flclash-extend@main/flclash-extend.js
+```
+
+raw 固定地址（无重定向，GitHub 可直连时使用）：
+
+```text
+https://raw.githubusercontent.com/ice-fish9520/flclash-extend/main/flclash-extend.js
 ```
 
 Release 的最新版固定资产（GitHub 官方地址；如果客户端不跟随重定向或网络受限，改用上面两个）：
