@@ -51,6 +51,6 @@ jobs:
               "$SCRIPT" \
               "flclash-extend.js" \
               --title "$TAG" \
-              --notes "FlClash 扩展脚本 $TAG。版本历史与功能见 README.md。最新版固定下载：https://github.com/ice-fish9520/flclash-extend/releases/latest/download/flclash-extend.js" \
+              --notes "FlClash 扩展脚本 $TAG。更新内容见 README 的版本记录。最新版固定下载：https://github.com/ice-fish9520/flclash-extend/releases/latest/download/flclash-extend.js" \
               $LATEST_ARG
           fi

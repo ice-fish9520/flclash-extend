@@ -1,0 +1,66 @@
+name: Bug report
+description: 脚本行为、规则、DNS 或导入过程出现问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提 issue 前请先搜索现有问题。
+        日志和截图里如果有订阅地址、节点密码、UUID 或机场账号，请先打码或删除。
+
+  - type: input
+    id: flclash-version
+    attributes:
+      label: FlClash 版本
+      placeholder: 例如 0.9.3
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: 系统和设备
+      placeholder: 例如 Android 15 / OPPO Reno / ColorOS
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 越具体越好，包括当时选中的组和节点。
+      placeholder: |
+        1. 在节点选择里选中 ...
+        2. 打开 ...
+        3. 看到 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图
+      description: 请先删除订阅地址、密码、UUID 和个人信息。
+      render: text
+
+  - type: checkboxes
+    id: sensitive
+    attributes:
+      label: 隐私确认
+      options:
+        - label: 我已经删除订阅地址、节点密码、UUID 和其他个人信息
+          required: true

@@ -50,7 +50,7 @@ jobs:
                 "$SCRIPT" \
                 "flclash-extend.js" \
                 --title "$TAG" \
-                --notes "FlClash 扩展脚本 $TAG。版本历史与功能见 README.md。" \
+                --notes "FlClash 扩展脚本 $TAG。更新内容见 README 的版本记录。" \
                 $LATEST_ARG
             fi
           done
