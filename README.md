@@ -16,7 +16,7 @@
 | 客户端 | 脚本 | 说明 |
 |---|---|---|
 | FlClash 0.9.x | `flclash-extend.js` | 本文档下文 |
-| Clash Verge Rev v2.x | `clash-verge-extend.js`（固定版 `clash-verge-extend-v1.0.0.js`） | 见 [clash-verge-extend.md](clash-verge-extend.md) |
+| Clash Verge Rev v2.x | `clash-verge-extend.js` | 见 [clash-verge-extend.md](clash-verge-extend.md) |
 
 Clash Verge 版基于 FlClash v2.3.0 适配，主要差异：
 

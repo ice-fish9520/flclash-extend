@@ -1,11 +1,14 @@
-// Node self-check for the versioned Clash Verge Rev extension script. Not loaded by Clash Verge.
+// Node self-check for the Clash Verge Rev extension script. Not loaded by Clash Verge.
 // Run: node clash-verge-extend.test.js
 const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
 
-// 脚本按版本号命名（clash-verge-extend-vX.Y.Z.js），自动取最新版本。
+// 优先使用稳定的 clash-verge-extend.js；如果仓库里只有版本化文件，
+// 则自动取最新的 clash-verge-extend-vX.Y.Z.js。
 function resolveScript() {
+  const plain = 'clash-verge-extend.js';
+  if (fs.existsSync(require('path').join(__dirname, plain))) return plain;
   const re = /^clash-verge-extend-v(\d+)\.(\d+)\.(\d+)\.js$/;
   const found = fs.readdirSync(__dirname).filter(function (f) { return re.test(f); });
   found.sort(function (a, b) {
@@ -13,7 +16,7 @@ function resolveScript() {
     const pb = b.match(re).slice(1).map(Number);
     return pb[0] - pa[0] || pb[1] - pa[1] || pb[2] - pa[2];
   });
-  if (!found.length) throw new Error('no clash-verge-extend-vX.Y.Z.js found');
+  if (!found.length) throw new Error('no clash-verge-extend.js or clash-verge-extend-vX.Y.Z.js found');
   return found[0];
 }
 

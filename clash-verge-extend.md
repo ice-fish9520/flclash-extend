@@ -8,8 +8,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `clash-verge-extend.js` | 最新版，复制/导入这个文件 |
-| `clash-verge-extend-v1.0.0.js` | 固定版本，内容与最新版一致 |
+| `clash-verge-extend.js` | 复制/导入这个文件 |
 
 当前版本：v1.0.0（2026-12-09，基于 FlClash v2.3.0）
 
