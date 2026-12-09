@@ -4,8 +4,31 @@
 
 需要自动故障转移、AI 单独走美国、按地区选节点时，可以按需打开对应开关。
 
+> **Clash Verge Rev 用户**：请使用 [clash-verge-extend.js](clash-verge-extend.js)，安装、客户端配置和 Antigravity 说明见 [clash-verge-extend.md](clash-verge-extend.md)。下面的 FlClash 安装说明不适用于 Clash Verge。
+
 当前版本：v2.3.0  
 脚本 SHA-256：`0bdf7bd0d6501d00d8c3fdb6d616ac82f420108c184f334e10abb4ce2c2f6522`
+
+## Clash Verge Rev 版本
+
+仓库同时提供 FlClash 和 Clash Verge Rev 两个分支版本：
+
+| 客户端 | 脚本 | 说明 |
+|---|---|---|
+| FlClash 0.9.x | `flclash-extend.js` | 本文档下文 |
+| Clash Verge Rev v2.x | `clash-verge-extend.js`（固定版 `clash-verge-extend-v1.0.0.js`） | 见 [clash-verge-extend.md](clash-verge-extend.md) |
+
+Clash Verge 版基于 FlClash v2.3.0 适配，主要差异：
+
+- 不写 Clash Verge 设置页管理的 `mode`、`ipv6`、`unified-delay`、`tun.strict-route`；`mode`、IPv6、TUN 严格路由不符合建议时打印警告；
+- 保留 `external-controller`、`secret`、端口、`allow-lan`、`log-level`、`external-controller-cors` 等应用字段，避免“被设置覆盖”提示；
+- 新增 Google Antigravity / Gemini Code Assist 域名；
+- DNS 覆写需要保持关闭；Tunnels/listeners 仍会被移除。
+
+当前版本：Clash Verge 分支 v1.0.0  
+脚本 SHA-256：`204c3656fbb1ccffb68cd74628daf46f7f8043ebe73c1d8439d1fc0a5df169b0`
+
+安装、Clash Verge 配置、选节点注意事项和 Antigravity 使用说明见 **[clash-verge-extend.md](clash-verge-extend.md)**。
 
 ## 安装
 
@@ -112,6 +135,13 @@ AI 分组只改变流量目标，不改变 DNS 解析路径。
 
 ## 版本记录
 
+### Clash Verge 分支 v1.0.0
+
+- 基于 FlClash v2.3.0 适配 Clash Verge Rev。
+- 新增 Antigravity 域名和 AI 组路由。
+- 不再强写 Clash Verge 设置页管理的 `mode`、`ipv6`、`unified-delay`、`tun.strict-route`。
+- 保留 `external-controller-cors`。
+
 ### v2.3.0
 
 - 新增可选的 `AI` 业务组，默认跟全局出口，也可以切美国或直连。
@@ -172,6 +202,7 @@ AI 分组只改变流量目标，不改变 DNS 解析路径。
 
 ```bash
 node flclash-extend.test.js
+node clash-verge-extend.test.js
 ```
 
 期望输出 `ALL_RUNTIME_TESTS_PASS`。提交规范、版本发布流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题见 [SECURITY.md](SECURITY.md)。

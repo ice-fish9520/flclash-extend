@@ -22,5 +22,8 @@ jobs:
         with:
           node-version: 22
 
-      - name: Run self-tests
+      - name: Run FlClash self-tests
         run: node flclash-extend.test.js
+
+      - name: Run Clash Verge self-tests
+        run: node clash-verge-extend.test.js
