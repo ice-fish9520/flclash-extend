@@ -25,5 +25,8 @@ jobs:
       - name: Run FlClash self-tests
         run: node flclash-extend.test.js
 
+      - name: Run v2.5.1 privacy/Concord self-tests
+        run: node flclash-extend-v2.5.1.test.js
+
       - name: Run Clash Verge self-tests
         run: node clash-verge-extend.test.js
