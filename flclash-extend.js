@@ -1,6 +1,6 @@
 /**
  * FlClash 0.9.6 Concord 扩展脚本（隐私优先 / 手动出口 + DNS 硬化）
- * 版本：v2.5.0（2026-12-16）
+ * 版本：v2.5.1（2026-12-16）
  *
  * v2.5.0 变更摘要：
  *   - 高敏与国内 App 的精确 PROCESS-NAME 规则及国内域名 DIRECT 规则前置；
@@ -1366,7 +1366,7 @@ function main(config) {
   } catch (error) {
     // 不把订阅字段或异常 message 打入日志；异常也不继承原 relay/smart/规则。
     console.error('[flclash-extend] 配置处理异常：隐私 DIRECT，其余 REJECT-DROP');
-    return emergencyConfig();
+    try { return emergencyConfig(); } catch (e2) { return { rules: ['MATCH,REJECT-DROP'] }; }
   }
 }
 
@@ -1711,7 +1711,6 @@ function buildRuleSet() {
     'microsoft@cn',
     'steam@cn',
     'category-games@cn',
-    'onedrive',
   ].forEach(function (geosite) {
     add('GEOSITE,' + geosite + ',' + DIRECT);
   });

@@ -1,6 +1,13 @@
 /**
  * Clash Verge Rev 扩展脚本（单脚本全量替换 / 手动单出口 + 防 DNS 泄漏版）
- * 版本：v1.0.0（2026-12-09，基于 FlClash v2.3.0 适配）
+ * 版本：v1.1.0（2026-12-15，基于 FlClash v2.4.0 适配）
+ *
+ * v1.1.0 变更摘要：
+ *   - 与 FlClash 版同步国内银行、Apple/Microsoft/Steam、教育、办公会议和高频服务直连；
+ *     教育域名加入真实 IP 解析与国内 DoH 策略；
+ *   - 增加 category-scholar-!cn 与期刊/MOOC/学术站点代理，统一走主出口；
+ *   - 新增 ENABLE_ADBLOCK（默认 false）；开启后 category-ads-all 会被 REJECT，
+ *     可能误伤登录、支付或页面资源；保留 Clash Verge 应用字段适配。
  *
  * 本文件是 flclash-extend 的 Clash Verge Rev 分支版本，入口与 FlClash 版相同：
  *   function main(config, profileName) { ... return config; }
@@ -57,6 +64,8 @@ const AUTO = PREFIX + '延迟优选';
 // 手动切到 地区-美国 或 DIRECT 时才会让 AI 流量单独出口。
 const AI = PREFIX + 'AI';
 const ENABLE_AI_GROUP = true;
+// 广告分类可能误伤登录、支付或页面资源，默认关闭。
+const ENABLE_ADBLOCK = false;
 // url-test 健康检查超时。5000ms 与 mihomo 默认值、Perfect-Rules /
 // Niklaus88 参考脚本一致；只放宽“慢但可用”的判定，不改变测速 URL 和状态码。
 const PROBE_TIMEOUT = 5000;
@@ -124,6 +133,33 @@ const DNS_DOMESTIC_DOH = ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns
 // 1.1.1.1 与 1.0.0.1 是同一 Anycast 服务，作为互备不会引入第二个解析器位置。
 const DNS_FOREIGN_DOH = ['https://1.1.1.1/dns-query', 'https://1.0.0.1/dns-query'];
 const DNS_DOMESTIC_PLAIN = ['223.5.5.5', '119.29.29.29'];
+
+// 国内教育站点需要真实 IP，fake-ip 可能影响登录、校园认证与下载。
+const DOMESTIC_EDU_DIRECT_DOMAINS = [
+  'chaoxing.com',
+  'xuexitong.com',
+  'yuketang.cn',
+  'icourse163.org',
+  'cnki.net',
+  'edu.cn',
+];
+
+// 明确域名只使用 DOMAIN-SUFFIX/DOMAIN；不使用宽泛 DOMAIN-KEYWORD。
+const DOMESTIC_DIRECT_DOMAINS = DOMESTIC_EDU_DIRECT_DOMAINS.concat([
+  'dingtalk.com', 'feishu.cn', 'feishu.com', 'meeting.tencent.com', 'meeting.qq.com',
+  'wps.cn', 'wps.com', 'kdocs.cn', 'kdocs.com', 'shimo.im', 'yuque.com',
+  'bilibili.com', 'zhihu.com', 'xiaohongshu.com', 'xhslink.com', 'douyin.com',
+  'taobao.com', 'tmall.com', 'jd.com', 'pinduoduo.com', 'yangkeduo.com',
+  'alipay.com', 'alipayobjects.com', 'tenpay.com', 'unionpay.com',
+  '12306.cn', '12306.com', 'amap.com', 'gaode.com',
+]);
+
+const SCHOLAR_PROXY_DOMAINS = [
+  'arxiv.org', 'nature.com', 'science.org', 'sciencedirect.com',
+  'springer.com', 'springerlink.com', 'wiley.com', 'tandfonline.com',
+  'jstor.org', 'ieee.org', 'acm.org', 'elsevier.com', 'khanacademy.org',
+  'coursera.org', 'edx.org', 'overleaf.com',
+];
 
 // 国产 ROM 的系统时间服务器。NTP 使用 UDP 123，大多数代理节点不转发
 // UDP 123；时间不同步会让 TLS 证书校验失败，表现为“所有海外 App 突然
@@ -219,7 +255,10 @@ const DNS_FAKE_IP_FILTER = [
   'ntp1.tencent.com',
   'pool.ntp.org',
   '+.pool.ntp.org',
-].concat(NTP_DIRECT_DOMAINS);
+].concat(
+  NTP_DIRECT_DOMAINS,
+  DOMESTIC_EDU_DIRECT_DOMAINS.map(function (domain) { return '+.' + domain; }),
+);
 
 // 只接受落在 198.18.0.0/15 的 fake-ip 段，避免订阅把 fake-ip 指到私网、
 // 与 route-exclude-address 冲突，导致 fake-ip 流量绕过 TUN。
@@ -1489,7 +1528,31 @@ function buildRuleSet() {
     add('DOMAIN-SUFFIX,' + WECHAT_DIRECT_DOMAINS[i] + ',' + DIRECT);
   }
 
-  // 3. WebRTC / STUN：默认送进 WebRTC（默认成员为全局出口，可切 DIRECT）。
+  // 3. 国内银行、政务、Apple/Microsoft/Steam，以及校园/办公/高频服务直连。
+  //    分类规则优先覆盖银行、Apple 和游戏服务；精确域名规则覆盖校园等业务。
+  [
+    'category-bank-cn',
+    'apple-cn',
+    'microsoft@cn',
+    'steam@cn',
+    'category-games@cn',
+    'onedrive',
+  ].forEach(function (geosite) {
+    add('GEOSITE,' + geosite + ',' + DIRECT);
+  });
+  add('DOMAIN-SUFFIX,gov.cn,' + DIRECT);
+  for (let i = 0; i < DOMESTIC_DIRECT_DOMAINS.length; i++) {
+    add('DOMAIN-SUFFIX,' + DOMESTIC_DIRECT_DOMAINS[i] + ',' + DIRECT);
+  }
+  add('DOMAIN,map.baidu.com,' + DIRECT);
+  add('DOMAIN,map.qq.com,' + DIRECT);
+
+  // 可选广告拦截。该分类可能误伤登录、支付和页面资源，必须手动开启。
+  if (ENABLE_ADBLOCK) {
+    add('GEOSITE,category-ads-all,REJECT');
+  }
+
+  // 4. WebRTC / STUN：默认送进 WebRTC（默认成员为全局出口，可切 DIRECT）。
   for (let i = 0; i < WEBRTC_PORTS.length; i++) {
     add('DST-PORT,' + WEBRTC_PORTS[i] + ',' + WEBRTC);
   }
@@ -1499,7 +1562,13 @@ function buildRuleSet() {
   add('DOMAIN-SUFFIX,stun1.l.google.com,' + WEBRTC);
   add('DOMAIN-SUFFIX,stun.services.mozilla.com,' + WEBRTC);
 
-  // 4. 业务域名优先，避免被后面的 CN/兜底规则抢走。
+  // 5. 学术、期刊和 MOOC 走主出口，保持默认单出口。
+  add('GEOSITE,category-scholar-!cn,' + ROUTE_GROUP);
+  for (let i = 0; i < SCHOLAR_PROXY_DOMAINS.length; i++) {
+    add('DOMAIN-SUFFIX,' + SCHOLAR_PROXY_DOMAINS[i] + ',' + ROUTE_GROUP);
+  }
+
+  // 6. 业务域名优先，避免被后面的 CN/兜底规则抢走。
   // AI 分类在 ENABLE_AI_GROUP=true 时进入 AI 组；其余分类走全局出口。
   for (let i = 0; i < BUSINESS.length; i++) {
     const def = BUSINESS[i];
@@ -1886,6 +1955,10 @@ function hardenDns(dns) {
   // ePDG/IMS 用国内 DoH 直接解析（3GPP 记录是公网记录）：国内解析最快，
   // 且不依赖代理链路。若运营商用分域 DNS（split-horizon），改成 ['system']。
   policy['+.3gppnetwork.org'] = DNS_DOMESTIC_DOH.slice();
+  // 教育/校园登录与认证域名使用国内 DoH，避免落到境外解析器。
+  for (let i = 0; i < DOMESTIC_EDU_DIRECT_DOMAINS.length; i++) {
+    policy['+.' + DOMESTIC_EDU_DIRECT_DOMAINS[i]] = DNS_DOMESTIC_DOH.slice();
+  }
   policy['geosite:private'] = ['system'];
   for (let i = 0; i < LOCAL_DNS_POLICY_KEYS.length; i++) {
     const key = LOCAL_DNS_POLICY_KEYS[i];

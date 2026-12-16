@@ -15,4 +15,4 @@
 - Clash Verge 分支仍为 v1.1.0，未同步本次规则
 
 ## 导入
-FlClash → 配置 → 扩展脚本 → 新建 → URL 导入或粘贴 flclash-extend-v2.5.0.js 全文；保留 v2.4.0 可回滚。
+FlClash → 配置 → 扩展脚本 → 新建 → URL 导入或粘贴 flclash-extend-v2.5.0.js 全文；保留 v2.3.0 可回滚。

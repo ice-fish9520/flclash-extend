@@ -6,8 +6,8 @@
 
 > **Clash Verge Rev 用户**：请使用 [clash-verge-extend.js](clash-verge-extend.js)，安装、客户端配置和 Antigravity 说明见 [clash-verge-extend.md](clash-verge-extend.md)。下面的 FlClash 安装说明不适用于 Clash Verge。
 
-当前版本：v2.5.0（2026-12-16）<br>
-脚本 SHA-256：`fdb4823b6e0b227f19948325b7f0e5dc191163bbaf7d58130dc77874c2030a06`
+当前版本：v2.5.1（2026-12-16）<br>
+脚本 SHA-256：`976624c7f801b7a282a43526ba4c56145192d7cd44074e5b567f21714969f5f2`
 
 ## Clash Verge Rev 版本
 
@@ -136,13 +136,18 @@ AI 分组只改变流量目标，不改变 DNS 解析路径。
 
 ## 版本记录
 
+### v2.5.1（2026-12-16）
+
+- 修复 OneDrive 直连分类与办公代理规则冲突：OneDrive/SharePoint 统一走主出口。
+- 异常分支 emergency 配置加嵌套保护；CI 补跑 v2.5.1 自测；同步 Clash Verge v1.1.0 文件与文档。
+
 ### v2.5.0（2026-12-16）
 
 - 兼容 FlClash v0.9.6 Concord 内核：移除 relay/smart 组残留，不支持的 SS 加密方式与悬空/循环 dialer 链自动排除。
 - 隐私优先分流：银行、支付、交易所、医保、政务、运营商等高敏感应用强制直连；国内社交/购物/视频/学习直连；国内 AI 直连、海外 AI 走代理组；海外社交/媒体/工具走主出口。
 - 上线前提：在 FlClash 访问控制中排除高敏感与国内应用，只勾选需要代理的海外应用；先用未登录目标测试直连，再使用真实业务。
 - 无节点/异常时失败关闭：高敏感保持直连，其他流量拒绝，不自动换代理。
-- 离线测试全过；Concord 真机加载与应用全覆盖未验证，导入后请按优化报告清单逐项验收。回滚可用 v2.4.0。
+- 离线测试全过；Concord 真机加载与应用全覆盖未验证，导入后请按优化报告清单逐项验收。回滚可用 v2.3.0（Releases）。
 - Clash Verge 分支仍为 v1.1.0，本次未同步。
 
 ### Clash Verge 分支 v1.1.0（2026-12-15）
