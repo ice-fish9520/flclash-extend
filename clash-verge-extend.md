@@ -10,9 +10,9 @@
 |---|---|
 | `clash-verge-extend.js` | 复制/导入这个文件 |
 
-当前版本：v1.1.0（2026-12-15，基于 FlClash v2.4.0）
+当前版本：v1.1.1（2026-12-16，基于 FlClash v2.4.0）
 
-脚本 SHA-256：`ef5c30af1170ffe88a3d5fa3a3ca3b1f8427fb383e885f77e428692decb29cf5`
+脚本 SHA-256：`fadffe664303c2883dfe5f2a667732f263004307136e7780aa872136a22c47ce`
 
 ## 与 FlClash 版的区别
 
@@ -29,7 +29,7 @@ function main(config, profileName) {
 - **不再强写** `mode`、`ipv6`、`unified-delay`、`tun.strict-route`。这些由 Clash Verge 设置页管理；`mode`、IPv6、TUN 严格路由不符合建议时脚本只打印警告，`unified-delay` 不写也不提示。
 - **保留** Clash Verge 在脚本之前合并进来的应用字段：`external-controller`、`external-controller-unix/pipe`、`external-controller-cors`、`secret`、`mixed-port`、`socks-port`、`port`、`redir-port`、`tproxy-port`、`allow-lan`、`log-level`。这样应用不会误报“扩展写入了由设置接管的字段”。
 - **新增 Antigravity / Gemini Code Assist 域名**，规则指向 `AI` 组。
-- **同步 v1.1.0 规则**：银行、Apple、校园和国内高频服务直连；学术、期刊和 MOOC 走主出口；广告拦截默认关闭，需手动将 `ENABLE_ADBLOCK` 改为 `true`。
+- **同步 v1.1.x 规则**：银行、Apple、校园和国内高频服务直连；学术、期刊和 MOOC 走主出口；OneDrive/SharePoint 走主出口；广告拦截默认关闭，需手动将 `ENABLE_ADBLOCK` 改为 `true`。
 - **仍会移除** 订阅里的 `tunnels`、`listeners`、`tuic-server`、`ss-config`、`vmess-config` 等入站字段。这是脚本原本的安全策略；如果你在用 Clash Verge 的“Tunnels 端口转发”，它会被清掉。
 - **需要保持 DNS 覆写关闭**。Clash Verge 的 DNS 覆写默认关闭；开启后应用层 DNS 会覆盖脚本的 DNS 硬化。
 - **会全量重建规则和代理组**。Clash Verge 的“扩展规则 / 扩展代理组”编辑器里写的内容会先执行，然后被脚本替换；需要自定义域名分类，请改脚本里的 `BUSINESS` 列表。

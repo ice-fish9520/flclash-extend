@@ -334,6 +334,14 @@ function assertRuleTargetsValid(out) {
   assert(appleDirect < geoForeign, 'bank, campus, and Apple direct rules precede foreign proxy');
   assert(scholarCategory !== -1 && scholarDomain !== -1);
   assert(scholarCategory < geoForeign && scholarDomain < geoForeign);
+  assert(
+    !out.rules.includes('GEOSITE,onedrive,DIRECT'),
+    'OneDrive must not be forced direct',
+  );
+  ['sharepoint.com', 'onedrive.com', 'livefilestore.com', '1drv.ms'].forEach(function (domain) {
+    const rule = 'DOMAIN-SUFFIX,' + domain + ',节点选择';
+    assert(out.rules.includes(rule), 'OneDrive/SharePoint must stay proxied: ' + domain);
+  });
   assert(geoGoogle < geoCn, 'Google must be proxied before CN direct');
   assert(geoForeign < geoCn, 'foreign geosite must be checked before CN direct');
   assert(geoCn < geoIpCn, 'geosite CN before GEOIP CN');

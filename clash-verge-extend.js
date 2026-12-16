@@ -1,6 +1,10 @@
 /**
  * Clash Verge Rev 扩展脚本（单脚本全量替换 / 手动单出口 + 防 DNS 泄漏版）
- * 版本：v1.1.0（2026-12-15，基于 FlClash v2.4.0 适配）
+ * 版本：v1.1.1（2026-12-16，基于 FlClash v2.4.0 适配）
+ *
+ * v1.1.1 变更摘要：
+ *   - 删除误加的 GEOSITE,onedrive,DIRECT 直连规则，OneDrive/SharePoint 等
+ *     域名统一走主出口，修复与办公代理规则的冲突。
  *
  * v1.1.0 变更摘要：
  *   - 与 FlClash 版同步国内银行、Apple/Microsoft/Steam、教育、办公会议和高频服务直连；
@@ -14,7 +18,7 @@
  * Clash Verge Rev 使用 Boa 执行脚本，传入 YAML 转换后的对象；本脚本不联网、
  * 不读写文件、不抛异常。FlClash 用户请继续使用 flclash-extend.js。
  *
- * 相对 FlClash v2.3.0 的 Clash Verge 适配：
+ * 相对 FlClash v2.4.0 的 Clash Verge 适配：
  *   - Clash Verge 会在脚本之后强制写回设置页管理的字段（mode、ipv6、
  *     unified-delay、tun.strict-route 等），脚本不再强写这些值，只在不符合
  *     建议时 console.warn，避免写入被丢弃并在界面反复提示“被设置覆盖”；
@@ -1536,7 +1540,6 @@ function buildRuleSet() {
     'microsoft@cn',
     'steam@cn',
     'category-games@cn',
-    'onedrive',
   ].forEach(function (geosite) {
     add('GEOSITE,' + geosite + ',' + DIRECT);
   });

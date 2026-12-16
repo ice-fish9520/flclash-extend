@@ -18,7 +18,7 @@
 | FlClash 0.9.x | `flclash-extend.js` | 本文档下文 |
 | Clash Verge Rev v2.x | `clash-verge-extend.js` | 见 [clash-verge-extend.md](clash-verge-extend.md) |
 
-Clash Verge 版 v1.1.0 基于 FlClash v2.4.0 适配，主要差异：
+Clash Verge 版 v1.1.1 基于 FlClash v2.4.0 适配，主要差异：
 
 - 不写 Clash Verge 设置页管理的 `mode`、`ipv6`、`unified-delay`、`tun.strict-route`；`mode`、IPv6、TUN 严格路由不符合建议时打印警告；
 - 保留 `external-controller`、`secret`、端口、`allow-lan`、`log-level`、`external-controller-cors` 等应用字段，避免“被设置覆盖”提示；
@@ -26,8 +26,8 @@ Clash Verge 版 v1.1.0 基于 FlClash v2.4.0 适配，主要差异：
 - 同步国内银行、Apple、教育与校园直连规则，以及学术/期刊/MOOC 代理规则；广告拦截默认关闭；
 - DNS 覆写需要保持关闭；Tunnels/listeners 仍会被移除。
 
-当前版本：Clash Verge 分支 v1.1.0（2026-12-15）<br>
-脚本 SHA-256：`ef5c30af1170ffe88a3d5fa3a3ca3b1f8427fb383e885f77e428692decb29cf5`
+当前版本：Clash Verge 分支 v1.1.1（2026-12-16）<br>
+脚本 SHA-256：`fadffe664303c2883dfe5f2a667732f263004307136e7780aa872136a22c47ce`
 
 安装、Clash Verge 配置、选节点注意事项和 Antigravity 使用说明见 **[clash-verge-extend.md](clash-verge-extend.md)**。
 
@@ -149,6 +149,11 @@ AI 分组只改变流量目标，不改变 DNS 解析路径。
 - 无节点/异常时失败关闭：高敏感保持直连，其他流量拒绝，不自动换代理。
 - 离线测试全过；Concord 真机加载与应用全覆盖未验证，导入后请按优化报告清单逐项验收。回滚可用 v2.3.0（Releases）。
 - Clash Verge 分支仍为 v1.1.0，本次未同步。
+
+### Clash Verge 分支 v1.1.1（2026-12-16）
+
+- 修复 OneDrive/SharePoint 被 `GEOSITE,onedrive,DIRECT` 强制直连的冲突，统一走主出口。
+- 补充 OneDrive 回归断言（Clash Verge 与 FlClash 共享测试）。
 
 ### Clash Verge 分支 v1.1.0（2026-12-15）
 
