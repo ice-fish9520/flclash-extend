@@ -262,6 +262,11 @@ function assertRuleTargetsValid(out) {
     1,
     'exactly one MATCH',
   );
+  assert(
+    !out.rules.includes('GEOSITE,category-ads-all,REJECT'),
+    'ad blocking is disabled by default',
+  );
+  assert.strictEqual(out.rules[out.rules.length - 1], 'MATCH,漏网之鱼');
   assert(!out.rules.includes('GEOSITE,geolocation-!cn,旧节点选择'), 'old rule must be removed');
   assert(out.rules.includes('DST-PORT,3478,WebRTC'));
   assert(out.rules.includes('DOMAIN-SUFFIX,stun.l.google.com,WebRTC'));
@@ -317,7 +322,18 @@ function assertRuleTargetsValid(out) {
   const geoGoogle = out.rules.indexOf('GEOSITE,google,节点选择');
   const geoCn = out.rules.indexOf('GEOSITE,cn,DIRECT');
   const geoIpCn = out.rules.indexOf('GEOIP,CN,DIRECT,no-resolve');
+  const bankDirect = out.rules.indexOf('GEOSITE,category-bank-cn,DIRECT');
+  const appleDirect = out.rules.indexOf('GEOSITE,apple-cn,DIRECT');
+  const campusDirect = out.rules.indexOf('DOMAIN-SUFFIX,chaoxing.com,DIRECT');
+  const scholarCategory = out.rules.indexOf('GEOSITE,category-scholar-!cn,节点选择');
+  const scholarDomain = out.rules.indexOf('DOMAIN-SUFFIX,arxiv.org,节点选择');
   assert(geoForeign !== -1 && geoGoogle !== -1 && geoCn !== -1 && geoIpCn !== -1);
+  assert(bankDirect !== -1 && appleDirect !== -1 && campusDirect !== -1);
+  // Privacy/domestic rules are deliberately emitted first; campus must precede Apple here.
+  assert(bankDirect < campusDirect && campusDirect < appleDirect);
+  assert(appleDirect < geoForeign, 'bank, campus, and Apple direct rules precede foreign proxy');
+  assert(scholarCategory !== -1 && scholarDomain !== -1);
+  assert(scholarCategory < geoForeign && scholarDomain < geoForeign);
   assert(geoGoogle < geoCn, 'Google must be proxied before CN direct');
   assert(geoForeign < geoCn, 'foreign geosite must be checked before CN direct');
   assert(geoCn < geoIpCn, 'geosite CN before GEOIP CN');
@@ -492,7 +508,12 @@ function assertRuleTargetsValid(out) {
   assert.deepStrictEqual(names(r.out), ['节点选择']);
   assert.deepStrictEqual(group(r.out, '节点选择').proxies, ['REJECT-DROP']);
   assert.strictEqual(group(r.out, '节点选择')['empty-fallback'], 'REJECT');
-  assert.deepStrictEqual(r.out.rules, ['MATCH,节点选择']);
+  assert(r.out.rules.length > 1, 'privacy DIRECT rules remain active without nodes');
+  assert(
+    r.out.rules.slice(0, -1).every(function (rule) { return rule.endsWith(',DIRECT'); }),
+    'only privacy DIRECT rules precede the reject-all MATCH when no nodes exist',
+  );
+  assert.strictEqual(r.out.rules[r.out.rules.length - 1], 'MATCH,节点选择');
   assert.strictEqual(r.out.dns.fallback.length, 0);
   assert.strictEqual(r.out.tun['strict-route'], true);
   console.log('PASS no nodes fail closed');
@@ -518,7 +539,12 @@ function assertRuleTargetsValid(out) {
   assert.strictEqual(r.out.proxies.length, 2);
   assert.deepStrictEqual(names(r.out), ['节点选择']);
   assert.deepStrictEqual(group(r.out, '节点选择').proxies, ['REJECT-DROP']);
-  assert.deepStrictEqual(r.out.rules, ['MATCH,节点选择']);
+  assert(r.out.rules.length > 1, 'privacy DIRECT rules remain active when all nodes are informational');
+  assert(
+    r.out.rules.slice(0, -1).every(function (rule) { return rule.endsWith(',DIRECT'); }),
+    'only privacy DIRECT rules precede the reject-all MATCH when no usable nodes exist',
+  );
+  assert.strictEqual(r.out.rules[r.out.rules.length - 1], 'MATCH,节点选择');
   assert.strictEqual(r.out['rule-providers'], undefined);
   assert.strictEqual(r.out.listeners, undefined);
   assert.strictEqual(r.out.tunnels, undefined);
@@ -849,7 +875,6 @@ function assertRuleTargetsValid(out) {
     'geox-url',
     'rule-providers',
     'geo-auto-update',
-    'find-process-mode',
     'ntp',
     'mitm',
   ].forEach(function (key) {
@@ -873,7 +898,9 @@ function assertRuleTargetsValid(out) {
     'keep-alive-interval',
     'keep-alive-idle',
     'disable-keep-alive',
+    'find-process-mode',
   ]);
+  assert.strictEqual(out['find-process-mode'], 'always');
   Object.keys(out).forEach(function (key) {
     assert(allowed.has(key), 'unexpected top-level key: ' + key);
   });

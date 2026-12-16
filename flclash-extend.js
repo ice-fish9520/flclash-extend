@@ -1,6 +1,22 @@
 /**
- * FlClash 0.9.x 扩展脚本（单脚本全量替换 / 手动优先故障转移 + 防 DNS 泄漏版）
- * 版本：v2.3.0（2026-12-06）
+ * FlClash 0.9.6 Concord 扩展脚本（隐私优先 / 手动出口 + DNS 硬化）
+ * 版本：v2.5.0（2026-12-16）
+ *
+ * v2.5.0 变更摘要：
+ *   - 高敏与国内 App 的精确 PROCESS-NAME 规则及国内域名 DIRECT 规则前置；
+ *     海外 AI App/域名走 AI 组，国内 AI App/域名 DIRECT；
+ *   - 不输出订阅旧策略组；移除 Concord 不支持的 SS cipher 节点；
+ *     清理指向已删除策略组的 dialer-proxy；异常时使用 REJECT-DROP 失败关闭；
+ *   - 启用 find-process-mode=always 作为配置提示；Android 上仍须核对宿主设置。
+ *
+ * v2.4.0 基线摘要（保留）：
+ *
+ * v2.4.0 变更摘要：
+ *   - 增加国内银行、Apple/Microsoft/Steam、教育、办公会议和高频服务直连，
+ *     并放在国外域名规则之前；教育域名加入真实 IP 解析与国内 DoH 策略；
+ *   - 增加 category-scholar-!cn 与期刊/MOOC/学术站点代理，统一走主出口；
+ *   - 新增 ENABLE_ADBLOCK（默认 false）；开启后 category-ads-all 会被 REJECT，
+ *     可能误伤登录、支付或页面资源，需按需验证。
  *
  * v2.3.0 变更摘要：
  *   - 新增可选的 AI 业务组（select）：成员是 节点选择 → 地区-美国 → DIRECT，
@@ -96,6 +112,8 @@ const AUTO = PREFIX + '延迟优选';
 // 手动切到 地区-美国 或 DIRECT 时才会让 AI 流量单独出口。
 const AI = PREFIX + 'AI';
 const ENABLE_AI_GROUP = true;
+// 广告分类可能误伤登录、支付或页面资源，默认关闭。
+const ENABLE_ADBLOCK = false;
 // url-test 健康检查超时。5000ms 与 mihomo 默认值、Perfect-Rules /
 // Niklaus88 参考脚本一致；只放宽“慢但可用”的判定，不改变测速 URL 和状态码。
 const PROBE_TIMEOUT = 5000;
@@ -163,6 +181,107 @@ const DNS_DOMESTIC_DOH = ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns
 // 1.1.1.1 与 1.0.0.1 是同一 Anycast 服务，作为互备不会引入第二个解析器位置。
 const DNS_FOREIGN_DOH = ['https://1.1.1.1/dns-query', 'https://1.0.0.1/dns-query'];
 const DNS_DOMESTIC_PLAIN = ['223.5.5.5', '119.29.29.29'];
+
+// 已核验的 Android 包名只用于精确进程规则；本轮公开来源见报告的包名核验表。
+// 未提供逐项应用清单，
+// 因此不猜测系统/截断包名；未知项列入报告人工确认。
+const PRIVACY_DIRECT_PACKAGES = [
+  'com.eg.android.AlipayGphone', // 支付宝
+  'com.unionpay', // 云闪付（Google Play 包名；本机版本仍需核对）
+  'com.binance.dev', // Binance
+  'com.bybit.app', // Bybit
+  'com.tencent.mm', // 微信
+  'com.tencent.mobileqq', // QQ
+  'com.taobao.taobao', // 淘宝
+  'com.xunmeng.pinduoduo', // 拼多多
+  'me.ele', // 饿了么（商店现显示淘宝闪购）
+  'com.sdu.didi.psnger', // 滴滴
+  'com.jingdong.app.mall', // 京东
+  'tv.danmaku.bili', // 哔哩哔哩
+  'com.ss.android.ugc.aweme', // 抖音国内版
+  'com.smile.gifmaker', // 快手
+  'com.netease.cloudmusic', // 网易云音乐
+  'cn.xuexi.android', // 学习强国
+  'com.hpbr.bosszhipin', // BOSS直聘
+  'com.tencent.workbuddy.app', // WorkBuddy
+  'com.MobileTicket', // 铁路12306
+  'com.xingin.xhs', 'com.sina.weibo', 'com.zhihu.android',
+  'com.sankuai.meituan', 'com.autonavi.minimap', 'com.baidu.BaiduMap', 'com.tencent.qqmusic',
+];
+
+const DOMESTIC_AI_PACKAGES = [
+  'com.deepseek.chat',
+  'com.moonshot.kimichat',
+  'com.tencent.hunyuan.app.chat',
+  'com.aliyun.tongyi',
+  'com.tongyi.intl',
+  'com.larus.nova', // 豆包
+];
+
+const OVERSEAS_AI_PACKAGES = [
+  'com.openai.chatgpt',
+  'com.anthropic.claude',
+  'com.google.android.apps.bard',
+  'ai.x.grok',
+];
+
+const OVERSEAS_PROXY_PACKAGES = [
+  'com.twitter.android', 'org.telegram.messenger', 'com.whatsapp',
+  'com.instagram.android', 'com.facebook.katana', 'com.google.android.youtube',
+  'com.github.android', 'com.netflix.mediaclient',
+  'com.spotify.music', 'com.google.android.gm', 'com.microsoft.office.outlook',
+];
+
+const DOMESTIC_AI_DIRECT_DOMAINS = [
+  'deepseek.com', 'kimi.com', 'moonshot.cn', 'yuanbao.tencent.com',
+  'qwen.ai', 'tongyi.com', 'tongyi.aliyun.com', 'qianwen.com', 'doubao.com',
+];
+
+const HIGH_SENSITIVITY_DIRECT_DOMAINS = [
+  'alipay.com', 'alipayobjects.com', 'tenpay.com', 'unionpay.com',
+  'binance.com', 'bybit.com', '12306.cn', '12306.com', 'gov.cn', 'nhsa.gov.cn',
+  '10086.cn', '10010.com', '189.cn',
+  'icbc.com.cn', 'ccb.com', 'boc.cn', 'abchina.com', 'bankcomm.com',
+  'cmbchina.com', 'psbc.com', 'cib.com.cn', 'spdb.com.cn',
+];
+
+// Concord 文档列出的不支持 SS cipher。不能安全地替换加密算法，故跳过这些节点。
+const CONCORD_UNSUPPORTED_SS_CIPHERS = new Set([
+  'aes-192-gcm', 'aes-192-ccm', 'chacha8-ietf-poly1305', 'xchacha8-ietf-poly1305',
+  'rabbit128-poly1305', 'aegis-128l', 'aegis-256', 'aez-384', 'deoxys-ii-256-128',
+  'lea-128-gcm', 'lea-192-gcm', 'lea-256-gcm', 'ascon128', 'ascon128a',
+  '2022-blake3-aes-128-ccm', '2022-blake3-aes-256-ccm',
+]);
+
+// 国内教育站点需要真实 IP，fake-ip 可能影响登录、校园认证与下载。
+const DOMESTIC_EDU_DIRECT_DOMAINS = [
+  'chaoxing.com',
+  'xuexitong.com',
+  'yuketang.cn',
+  'icourse163.org',
+  'cnki.net',
+  'edu.cn',
+];
+
+// 明确域名只使用 DOMAIN-SUFFIX/DOMAIN；不使用宽泛 DOMAIN-KEYWORD。
+const DOMESTIC_DIRECT_DOMAINS = DOMESTIC_EDU_DIRECT_DOMAINS.concat([
+  'dingtalk.com', 'feishu.cn', 'feishu.com', 'meeting.tencent.com', 'meeting.qq.com',
+  'wps.cn', 'wps.com', 'kdocs.cn', 'kdocs.com', 'shimo.im', 'yuque.com',
+  'bilibili.com', 'zhihu.com', 'xiaohongshu.com', 'xhslink.com', 'douyin.com',
+  'taobao.com', 'tmall.com', 'jd.com', 'pinduoduo.com', 'yangkeduo.com',
+  'alipay.com', 'alipayobjects.com', 'tenpay.com', 'unionpay.com',
+  '12306.cn', '12306.com', 'amap.com', 'gaode.com',
+  'kuaishou.com', 'weibo.com', 'meituan.com', 'ele.me', 'didi.cn',
+  'didi.com', 'zhipin.com', 'kanzhun.com', 'netease.com', 'music.163.com',
+  'qq.com', 'baidu.com',
+]);
+
+const SCHOLAR_PROXY_DOMAINS = [
+  'arxiv.org', 'nature.com', 'science.org', 'sciencedirect.com',
+  'springer.com', 'springerlink.com', 'wiley.com', 'tandfonline.com',
+  'jstor.org', 'ieee.org', 'acm.org', 'elsevier.com', 'khanacademy.org',
+  'coursera.org', 'edx.org', 'overleaf.com',
+];
 
 // 国产 ROM 的系统时间服务器。NTP 使用 UDP 123，大多数代理节点不转发
 // UDP 123；时间不同步会让 TLS 证书校验失败，表现为“所有海外 App 突然
@@ -258,7 +377,12 @@ const DNS_FAKE_IP_FILTER = [
   'ntp1.tencent.com',
   'pool.ntp.org',
   '+.pool.ntp.org',
-].concat(NTP_DIRECT_DOMAINS);
+].concat(
+  NTP_DIRECT_DOMAINS,
+  DOMESTIC_EDU_DIRECT_DOMAINS.map(function (domain) { return '+.' + domain; }),
+  HIGH_SENSITIVITY_DIRECT_DOMAINS.concat(DOMESTIC_AI_DIRECT_DOMAINS)
+    .map(function (domain) { return '+.' + domain; }),
+);
 
 // 只接受落在 198.18.0.0/15 的 fake-ip 段，避免订阅把 fake-ip 指到私网、
 // 与 route-exclude-address 冲突，导致 fake-ip 流量绕过 TUN。
@@ -1073,6 +1197,7 @@ const KEEP_TOP_LEVEL = [
   'keep-alive-interval',
   'keep-alive-idle',
   'disable-keep-alive',
+  'find-process-mode',
 ];
 
 // 任意 UDP 123 直连。默认关闭：任何 App 都能借 UDP 123 绕过代理泄漏真实 IP。
@@ -1083,15 +1208,100 @@ const ALLOW_NTP_PORT_DIRECT = false;
 // DNS 缓存上限。订阅只能把 cache-max-size 上调到该值，防止无界增长。
 const MAX_DNS_CACHE = 65536;
 
+// DIRECT 业务不经过可切换策略组，避免 UI 误选把高敏业务送往代理。
+function directPrivacyRules() {
+  const rules = [];
+  [
+    'com.eg.android.AlipayGphone', 'com.unionpay', 'com.binance.dev', 'com.bybit.app',
+  ].forEach(function (pkg) {
+    rules.push('PROCESS-NAME,' + pkg + ',DIRECT');
+  });
+  HIGH_SENSITIVITY_DIRECT_DOMAINS
+    .filter(function (domain, index, all) { return all.indexOf(domain) === index; })
+    .forEach(function (domain) { rules.push('DOMAIN-SUFFIX,' + domain + ',DIRECT'); });
+  rules.push('GEOSITE,category-bank-cn,DIRECT');
+  PRIVACY_DIRECT_PACKAGES.filter(function (pkg) {
+    return ['com.eg.android.AlipayGphone', 'com.unionpay', 'com.binance.dev', 'com.bybit.app']
+      .indexOf(pkg) === -1;
+  }).concat(DOMESTIC_AI_PACKAGES).forEach(function (pkg) {
+    rules.push('PROCESS-NAME,' + pkg + ',DIRECT');
+  });
+  DOMESTIC_AI_DIRECT_DOMAINS.concat(DOMESTIC_DIRECT_DOMAINS, WECHAT_DIRECT_DOMAINS)
+    .filter(function (domain, index, all) { return all.indexOf(domain) === index; })
+    .forEach(function (domain) { rules.push('DOMAIN-SUFFIX,' + domain + ',DIRECT'); });
+  return rules.filter(function (rule, index, all) { return all.indexOf(rule) === index; });
+}
+
+// 异常分支不读原订阅；避免 relay/smart、旧 MATCH 或绕过 TUN 的字段复活。
+function emergencyConfig() {
+  return {
+    mode: 'rule', ipv6: false, 'find-process-mode': 'always', proxies: [],
+    'proxy-groups': [makeSelectGroup(SELECT, ['REJECT-DROP'], null)],
+    rules: directPrivacyRules().concat(['MATCH,' + SELECT]),
+    dns: hardenDns(null), tun: hardenTun(null), sniffer: hardenSniffer(null),
+    profile: { 'store-selected': true, 'store-fake-ip': true },
+  };
+}
+
+// 原订阅组会被重建；dialer-proxy 仅保留具体节点或 DIRECT。悬空/循环链
+// 及依赖节点一并排除，不能删掉 dialer 偷换出口。这里只判定已知不支持项。
+function sanitizeConcordNodes(out) {
+  const input = Array.isArray(out.proxies) ? out.proxies : [];
+  const nodes = [];
+  let removed = 0;
+  input.forEach(function (proxy) {
+    if (!isObject(proxy)) return;
+    const unsupported = ['tailscale', 'easytier', 'zerotier', 'sudoku', 'trusttunnel']
+      .indexOf(proxy.type) !== -1 ||
+      ['mkcp', 'kcp', 'mekya'].indexOf(proxy.network) !== -1 ||
+      (proxy.type === 'hysteria' && proxy.protocol === 'faketcp') ||
+      (proxy.type === 'shadowquic' && Array.isArray(proxy['quic-versions']) &&
+        proxy['quic-versions'].indexOf('v2') !== -1) ||
+      hasOwn(proxy, 'restls-opts') || hasOwn(proxy, 'tlsmirror-opts') ||
+      (proxy.type === 'ss' && (['restls', 'kcptun'].indexOf(proxy.plugin) !== -1 ||
+        CONCORD_UNSUPPORTED_SS_CIPHERS.has(String(proxy.cipher).toLowerCase())));
+    if (unsupported) { removed++; return; }
+    nodes.push(safeCopy(proxy));
+  });
+  const byName = new Map();
+  nodes.forEach(function (node) { if (!byName.has(node.name)) byName.set(node.name, node); });
+  const invalid = new Set();
+  const done = new Set();
+  function valid(name, visiting) {
+    if (invalid.has(name)) return false;
+    if (done.has(name)) return true;
+    if (visiting.has(name) || !byName.has(name)) return false;
+    const dialer = byName.get(name)['dialer-proxy'];
+    if (dialer !== undefined && dialer !== '' && dialer !== DIRECT) {
+      visiting.add(name);
+      const ok = typeof dialer === 'string' && valid(dialer, visiting);
+      visiting.delete(name);
+      if (!ok) { invalid.add(name); return false; }
+    }
+    done.add(name);
+    return true;
+  }
+  out.proxies = nodes.filter(function (node) {
+    const ok = valid(node.name, new Set());
+    if (!ok) removed++;
+    return ok;
+  });
+  if (removed) console.warn('[flclash-extend] 已排除 ' + removed + ' 个已知不兼容/无效代理链节点');
+  if (isObject(out['proxy-providers'])) {
+    console.warn('[flclash-extend] provider 内容需在 Concord 运行时核对 cipher 与 dialer-proxy');
+  }
+}
+
 function main(config) {
   try {
     if (!isObject(config)) {
-      return config;
+      return emergencyConfig();
     }
 
     // copy-on-write：只构造新对象/新数组，不原地修改传入的 config。
     // safeCopy 跳过 __proto__/constructor/prototype，避免恶意订阅做原型污染。
     const out = safeCopy(config);
+    sanitizeConcordNodes(out);
     const proxies = hasOwn(out, 'proxies') && Array.isArray(out.proxies) ? out.proxies : [];
     const providerNames = getProviderNames(
       hasOwn(out, 'proxy-providers') ? out['proxy-providers'] : null,
@@ -1124,7 +1334,7 @@ function main(config) {
     if (collected.names.length === 0 && providerNames.length === 0) {
       console.warn('[flclash-extend] 没有可用节点，改用 REJECT-DROP 失败关闭并清理订阅策略');
       out['proxy-groups'] = [makeSelectGroup(SELECT, ['REJECT-DROP'], null)];
-      out.rules = ['MATCH,' + SELECT];
+      out.rules = directPrivacyRules().concat(['MATCH,' + SELECT]);
       cleanupUnused(out);
       applyHardening(out, config);
       return out;
@@ -1154,25 +1364,14 @@ function main(config) {
 
     return out;
   } catch (error) {
-    const message = error && error.message ? error.message : String(error);
-    console.error('[flclash-extend] ' + message);
-    // 失败时仍尽量保留 DNS/TUN 加固，而不是把未加固的订阅配置直接交出去。
-    try {
-      const fallback = isObject(config) ? safeCopy(config) : {};
-      cleanupUnused(fallback);
-      applyHardening(fallback, config);
-      return fallback;
-    } catch (fallbackError) {
-      const fallbackMessage =
-        fallbackError && fallbackError.message ? fallbackError.message : String(fallbackError);
-      console.error('[flclash-extend] fallback failed: ' + fallbackMessage);
-      return config;
-    }
+    // 不把订阅字段或异常 message 打入日志；异常也不继承原 relay/smart/规则。
+    console.error('[flclash-extend] 配置处理异常：隐私 DIRECT，其余 REJECT-DROP');
+    return emergencyConfig();
   }
 }
 
 function getGroupNames() {
-  const names = [SELECT, AUTO, WEBRTC, FINAL, FAILOVER, OTHER_REGION, AI];
+  const names = [SELECT, AUTO, WEBRTC, VOIP, FINAL, FAILOVER, OTHER_REGION, AI];
   for (let i = 0; i < REGION_DEFS.length; i++) {
     names.push(regionGroupName(REGION_DEFS[i]));
   }
@@ -1462,6 +1661,16 @@ function buildRuleSet() {
     rules.push(rule);
   };
 
+  // 隐私最高优先级：先于 DNS IP、通用端口、广告、海外分类与兜底。
+  directPrivacyRules().forEach(add);
+  NTP_DIRECT_DOMAINS.forEach(function (domain) { add('DOMAIN,' + domain + ',DIRECT'); });
+  OVERSEAS_AI_PACKAGES.forEach(function (pkg) {
+    add('PROCESS-NAME,' + pkg + ',' + (ENABLE_AI_GROUP ? AI : ROUTE_GROUP));
+  });
+  OVERSEAS_PROXY_PACKAGES.forEach(function (pkg) {
+    add('PROCESS-NAME,' + pkg + ',' + ROUTE_GROUP);
+  });
+
   // 0. DNS 端点固定路径：即使用户把 漏网之鱼 切到直连，
   //    国外 DoH 仍然走代理，国内 DoH 仍然直连，避免 DNS 失败或泄漏。
   add('IP-CIDR,1.1.1.1/32,' + ROUTE_GROUP + ',no-resolve');
@@ -1494,7 +1703,31 @@ function buildRuleSet() {
     add('DOMAIN-SUFFIX,' + WECHAT_DIRECT_DOMAINS[i] + ',' + DIRECT);
   }
 
-  // 3. WebRTC / STUN：默认送进 WebRTC（默认成员为全局出口，可切 DIRECT）。
+  // 3. 国内银行、政务、Apple/Microsoft/Steam，以及校园/办公/高频服务直连。
+  //    分类规则优先覆盖银行、Apple 和游戏服务；精确域名规则覆盖校园等业务。
+  [
+    'category-bank-cn',
+    'apple-cn',
+    'microsoft@cn',
+    'steam@cn',
+    'category-games@cn',
+    'onedrive',
+  ].forEach(function (geosite) {
+    add('GEOSITE,' + geosite + ',' + DIRECT);
+  });
+  add('DOMAIN-SUFFIX,gov.cn,' + DIRECT);
+  for (let i = 0; i < DOMESTIC_DIRECT_DOMAINS.length; i++) {
+    add('DOMAIN-SUFFIX,' + DOMESTIC_DIRECT_DOMAINS[i] + ',' + DIRECT);
+  }
+  add('DOMAIN,map.baidu.com,' + DIRECT);
+  add('DOMAIN,map.qq.com,' + DIRECT);
+
+  // 可选广告拦截。该分类可能误伤登录、支付和页面资源，必须手动开启。
+  if (ENABLE_ADBLOCK) {
+    add('GEOSITE,category-ads-all,REJECT');
+  }
+
+  // 4. WebRTC / STUN：默认送进 WebRTC（默认成员为全局出口，可切 DIRECT）。
   for (let i = 0; i < WEBRTC_PORTS.length; i++) {
     add('DST-PORT,' + WEBRTC_PORTS[i] + ',' + WEBRTC);
   }
@@ -1504,7 +1737,13 @@ function buildRuleSet() {
   add('DOMAIN-SUFFIX,stun1.l.google.com,' + WEBRTC);
   add('DOMAIN-SUFFIX,stun.services.mozilla.com,' + WEBRTC);
 
-  // 4. 业务域名优先，避免被后面的 CN/兜底规则抢走。
+  // 5. 学术、期刊和 MOOC 走主出口，保持默认单出口。
+  add('GEOSITE,category-scholar-!cn,' + ROUTE_GROUP);
+  for (let i = 0; i < SCHOLAR_PROXY_DOMAINS.length; i++) {
+    add('DOMAIN-SUFFIX,' + SCHOLAR_PROXY_DOMAINS[i] + ',' + ROUTE_GROUP);
+  }
+
+  // 6. 业务域名优先，避免被后面的 CN/兜底规则抢走。
   // AI 分类在 ENABLE_AI_GROUP=true 时进入 AI 组；其余分类走全局出口。
   for (let i = 0; i < BUSINESS.length; i++) {
     const def = BUSINESS[i];
@@ -1772,6 +2011,8 @@ function applyHardening(out, config) {
   // 强制 rule 模式：订阅不能把 mode 改成 global/direct 绕过规则。
   // FlClash 应用层仍会以自己的模式设置覆盖。
   out.mode = 'rule';
+  // FlClash 宿主可能覆盖；Android App 身份查找必须实机验证。
+  out['find-process-mode'] = 'always';
 
   // 订阅里的 hosts 可以绕过 DNS/域名规则；默认清空，只保留客户端自己的
   // Hosts 覆写（FlClash 会在脚本之后应用应用级设置）。
@@ -1802,14 +2043,15 @@ function applyRuntimePerformance(out) {
   out.ipv6 = false;
 
   // 记住手动选择的节点和 fake-ip，重启后不必重新选节点/重新解析。
-  const profile = isObject(out.profile) ? safeCopy(out.profile) : {};
+  const profile = {};
   profile['store-selected'] = true;
   profile['store-fake-ip'] = true;
   out.profile = profile;
 }
 
 function hardenDns(dns) {
-  const next = isObject(dns) ? safeCopy(dns) : {};
+  const next = pickFields(dns, ['fake-ip-range', 'fake-ip-filter-mode', 'fake-ip-filter',
+    'cache-max-size', 'nameserver-policy']);
 
   // 严格 DNS 接管：所有字段都显式给出，避免 FlClash 在 enable 非 true 时
   // 套用 baseline 造成 nameserver 不一致。
@@ -1875,7 +2117,14 @@ function hardenDns(dns) {
   // ePDG/IMS 用国内 DoH 直接解析（3GPP 记录是公网记录）：国内解析最快，
   // 且不依赖代理链路。若运营商用分域 DNS（split-horizon），改成 ['system']。
   policy['+.3gppnetwork.org'] = DNS_DOMESTIC_DOH.slice();
+  // 教育/校园登录与认证域名使用国内 DoH，避免落到境外解析器。
+  for (let i = 0; i < DOMESTIC_EDU_DIRECT_DOMAINS.length; i++) {
+    policy['+.' + DOMESTIC_EDU_DIRECT_DOMAINS[i]] = DNS_DOMESTIC_DOH.slice();
+  }
   policy['geosite:private'] = ['system'];
+  HIGH_SENSITIVITY_DIRECT_DOMAINS.concat(DOMESTIC_AI_DIRECT_DOMAINS, DOMESTIC_DIRECT_DOMAINS)
+    .forEach(function (domain) { policy['+.' + domain] = DNS_DOMESTIC_DOH.slice(); });
+  policy['geosite:category-bank-cn'] = DNS_DOMESTIC_DOH.slice();
   for (let i = 0; i < LOCAL_DNS_POLICY_KEYS.length; i++) {
     const key = LOCAL_DNS_POLICY_KEYS[i];
     if (key === 'geosite:private') continue;
@@ -2015,7 +2264,7 @@ function mergeStringList(existing, defaults) {
 }
 
 function hardenTun(tun) {
-  const next = isObject(tun) ? safeCopy(tun) : {};
+  const next = pickFields(tun, ['enable', 'stack', 'device', 'auto-route', 'dns-hijack']);
   // Android 上 FlClash 不暴露 strict-route，且 sing-tun 是否读取不确定；
   // 这里仍写入，供 Windows/Linux 复用，不作为 Android 验收项。
   next['strict-route'] = true;
@@ -2080,24 +2329,24 @@ function hardenTun(tun) {
 function hardenSniffer(sniffer) {
   // 域名嗅探：防止 WebRTC/纯 IP 连接绕过域名规则，也减少“DNS 解析路径”
   // 检测中把直连 IP 误判为泄漏。端口集合参考 mihomo 官方示例。
-  const next = isObject(sniffer) ? safeCopy(sniffer) : {};
+  const next = pickFields(sniffer, ['skip-domain']);
   next.enable = true;
   next['force-dns-mapping'] = true;
   next['parse-pure-ip'] = true;
   // 嗅探到域名后按域名重新匹配规则，避免 fake-ip 被后续 GEOIP 规则误判。
   next['override-destination'] = true;
 
-  const sniff = isObject(next.sniff) ? safeCopy(next.sniff) : {};
-  const http = isObject(sniff.HTTP) ? safeCopy(sniff.HTTP) : {};
+  const sniff = {};
+  const http = {};
   http.ports = ['80', '8080-8880'];
   http['override-destination'] = true;
   sniff.HTTP = http;
 
-  const tls = isObject(sniff.TLS) ? safeCopy(sniff.TLS) : {};
+  const tls = {};
   tls.ports = ['443', '8443'];
   sniff.TLS = tls;
 
-  const quic = isObject(sniff.QUIC) ? safeCopy(sniff.QUIC) : {};
+  const quic = {};
   quic.ports = ['443', '8443'];
   sniff.QUIC = quic;
 
@@ -2110,6 +2359,14 @@ function hardenSniffer(sniffer) {
 
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+// 嵌套配置同样按本脚本需要的字段重建，避免透传未知或旧内核专属字段。
+function pickFields(value, keys) {
+  const out = {};
+  if (!isObject(value)) return out;
+  keys.forEach(function (key) { if (hasOwn(value, key)) out[key] = value[key]; });
+  return out;
 }
 
 function hasOwn(obj, key) {
